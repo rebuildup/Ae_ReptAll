@@ -38,6 +38,10 @@
 ## 決定的浮動小数
 
 - build: `g++ -O2 -std=c++17 -ffp-contract=off -fno-fast-math -Wno-changes-meaning`
+  **`-ffp-contract=off` 固定が参照契約**（SUPERVISION横断裁定。
+  GCCの既定の縮約設定はプラットフォーム/標準モードで異なり、旧カーネル自身の
+  32bpp出力がFMA縮約で変化することがsep_colorのCI実証で確認済み。
+  32bppのプラットフォーム横跨bit一致は旧実装の性質として保証外）。
   （`-Wno-changes-meaning` は Adobe の `AEGP_SuiteHandler` accessor命名idiom
   （suite typedefと同名のメソッド）を gcc 14 が拒否するため）
 - goldenケースの回転角度・倍率・カメラ前方ベクトルは、libmの

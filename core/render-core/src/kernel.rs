@@ -330,12 +330,14 @@ fn sample_bilinear_16(
     }
 
     let px = 8usize;
+    // SAFETY: same in-bounds proof as the 8bpp sampler.
     let read = |i: usize| -> [u16; 4] {
+        let b = unsafe { data.get_unchecked(i..i + 8) };
         [
-            u16::from_ne_bytes([data[i], data[i + 1]]),
-            u16::from_ne_bytes([data[i + 2], data[i + 3]]),
-            u16::from_ne_bytes([data[i + 4], data[i + 5]]),
-            u16::from_ne_bytes([data[i + 6], data[i + 7]]),
+            u16::from_ne_bytes([b[0], b[1]]),
+            u16::from_ne_bytes([b[2], b[3]]),
+            u16::from_ne_bytes([b[4], b[5]]),
+            u16::from_ne_bytes([b[6], b[7]]),
         ]
     };
     let row0 = y0 as usize * row_bytes;
@@ -386,12 +388,14 @@ fn sample_bilinear_32(
     }
 
     let px = 16usize;
+    // SAFETY: same in-bounds proof as the 8bpp sampler.
     let read = |i: usize| -> [f32; 4] {
+        let b = unsafe { data.get_unchecked(i..i + 16) };
         [
-            f32::from_ne_bytes([data[i], data[i + 1], data[i + 2], data[i + 3]]),
-            f32::from_ne_bytes([data[i + 4], data[i + 5], data[i + 6], data[i + 7]]),
-            f32::from_ne_bytes([data[i + 8], data[i + 9], data[i + 10], data[i + 11]]),
-            f32::from_ne_bytes([data[i + 12], data[i + 13], data[i + 14], data[i + 15]]),
+            f32::from_ne_bytes(b[0..4].try_into().unwrap()),
+            f32::from_ne_bytes(b[4..8].try_into().unwrap()),
+            f32::from_ne_bytes(b[8..12].try_into().unwrap()),
+            f32::from_ne_bytes(b[12..16].try_into().unwrap()),
         ]
     };
     let row0 = y0 as usize * row_bytes;
@@ -446,10 +450,7 @@ pub fn render(
         let w = output.width as usize;
         for y in 0..output.height as usize {
             let row_start = y * output.row_bytes;
-            for x in 0..w {
-                let off = row_start + x * px;
-                output.data[off..off + px].fill(0);
-            }
+            output.data[row_start..row_start + w * px].fill(0);
         }
     }
 
@@ -519,60 +520,64 @@ pub fn render(
         }
         opacity = opacity.clamp(0.0, 100.0);
 
-        for y in y_begin..y_end {
-            let y_f = y as f64;
-            let dy = y_f - center_y;
-            for x in x_begin..x_end {
-                let x_f = x as f64;
-                let dx = x_f - center_x;
+        // Depth-specialized inner loops (the legacy C++ selects the loop once
+        // per row; keeping the dispatch outside the pixel loop lets the
+        // compiler specialize each loop body). The pixel math inside
+        // render_copy_rows! is identical for all depths.
+        macro_rules! render_copy_rows {
+            ($sample:ident, $composite:ident, $zero:literal, $scale_opacity:expr) => {
+                for y in y_begin..y_end {
+                    let y_f = y as f64;
+                    let dy = y_f - center_y;
+                    for x in x_begin..x_end {
+                        let x_f = x as f64;
+                        let dx = x_f - center_x;
 
-                // ApplyTransform2DOptimized(x, y, params, &srcX, &srcY)
-                let mut rx = dx * t.cos_z - dy * t.sin_z;
-                let mut ry = dx * t.sin_z + dy * t.cos_z;
-                rx *= scale_f;
-                ry *= scale_f;
-                let mut s_x = rx + center_x + t.translate_x;
-                let mut s_y = ry + center_y + t.translate_y;
-                // srcX = centerX + (srcX - centerX) * invScale
-                s_x = center_x + (s_x - center_x) * inv_scale;
-                s_y = center_y + (s_y - center_y) * inv_scale;
+                        // ApplyTransform2DOptimized(x, y, params, &srcX, &srcY)
+                        let mut rx = dx * t.cos_z - dy * t.sin_z;
+                        let mut ry = dx * t.sin_z + dy * t.cos_z;
+                        rx *= scale_f;
+                        ry *= scale_f;
+                        let mut s_x = rx + center_x + t.translate_x;
+                        let mut s_y = ry + center_y + t.translate_y;
+                        // srcX = centerX + (srcX - centerX) * invScale
+                        s_x = center_x + (s_x - center_x) * inv_scale;
+                        s_y = center_y + (s_y - center_y) * inv_scale;
 
-                match depth {
-                    crate::DEPTH_8 => {
                         let (mut sa, sr, sg, sb) =
-                            sample_bilinear_8(input.data, input.row_bytes, src_w, src_h, s_x, s_y);
-                        if sa > 0 {
+                            $sample(input.data, input.row_bytes, src_w, src_h, s_x, s_y);
+                        if sa > $zero {
                             if opacity < 100.0 {
-                                // legacy: (A_u_char)(alpha * opacity / 100.0)
-                                sa = (sa as f64 * opacity / 100.0) as u8;
+                                sa = $scale_opacity(sa, opacity);
                             }
-                            composite_premult_8(output, x, y, sa, sr, sg, sb);
+                            $composite(output, x, y, sa, sr, sg, sb);
                         }
                     }
-                    DEPTH_16 => {
-                        let (mut sa, sr, sg, sb) =
-                            sample_bilinear_16(input.data, input.row_bytes, src_w, src_h, s_x, s_y);
-                        if sa > 0 {
-                            if opacity < 100.0 {
-                                sa = (sa as f64 * opacity / 100.0) as u16;
-                            }
-                            composite_premult_16(output, x, y, sa, sr, sg, sb);
-                        }
-                    }
-                    DEPTH_32 => {
-                        let (mut sa, sr, sg, sb) =
-                            sample_bilinear_32(input.data, input.row_bytes, src_w, src_h, s_x, s_y);
-                        if sa > 0.0 {
-                            if opacity < 100.0 {
-                                // legacy: srcPix.alpha *= opacity / 100.0 (f64 math, f32 store)
-                                sa = ((sa as f64) * (opacity / 100.0)) as f32;
-                            }
-                            composite_premult_32(output, x, y, sa, sr, sg, sb);
-                        }
-                    }
-                    _ => unreachable!("depth checked above"),
                 }
-            }
+            };
+        }
+
+        match depth {
+            crate::DEPTH_8 => render_copy_rows!(
+                sample_bilinear_8,
+                composite_premult_8,
+                0,
+                |sa: u8, opacity: f64| (sa as f64 * opacity / 100.0) as u8
+            ),
+            DEPTH_16 => render_copy_rows!(
+                sample_bilinear_16,
+                composite_premult_16,
+                0,
+                |sa: u16, opacity: f64| (sa as f64 * opacity / 100.0) as u16
+            ),
+            DEPTH_32 => render_copy_rows!(
+                sample_bilinear_32,
+                composite_premult_32,
+                0.0,
+                // legacy: srcPix.alpha *= opacity / 100.0 (f64 math, f32 store)
+                |sa: f32, opacity: f64| ((sa as f64) * (opacity / 100.0)) as f32
+            ),
+            _ => unreachable!("depth checked above"),
         }
     }
 
@@ -657,20 +662,18 @@ fn copy_bbox(m: BboxInput) -> (i64, i64, i64, i64) {
 #[inline]
 fn composite_premult_8(out: &mut ImageViewMut<'_>, x: i64, y: i64, sa: u8, sr: u8, sg: u8, sb: u8) {
     let off = y as usize * out.row_bytes + x as usize * 4;
-    let (da, dr, dg, db) = (
-        out.data[off] as f64,
-        out.data[off + 1] as f64,
-        out.data[off + 2] as f64,
-        out.data[off + 3] as f64,
-    );
+    // SAFETY: x,y are canvas coordinates (0 <= x < width, 0 <= y < height)
+    // and the caller guarantees row_bytes * height valid bytes.
+    let d = unsafe { out.data.get_unchecked_mut(off..off + 4) };
+    let (da, dr, dg, db) = (d[0] as f64, d[1] as f64, d[2] as f64, d[3] as f64);
     if sa == 0 {
         return;
     }
     if sa == 255 {
-        out.data[off] = sa;
-        out.data[off + 1] = sr;
-        out.data[off + 2] = sg;
-        out.data[off + 3] = sb;
+        d[0] = sa;
+        d[1] = sr;
+        d[2] = sg;
+        d[3] = sb;
         return;
     }
     let mut src_a = sa as f64 / 255.0;
@@ -703,22 +706,19 @@ fn composite_premult_16(
 ) {
     const MAX16: f64 = 32768.0;
     let off = y as usize * out.row_bytes + x as usize * 8;
-    let read = |o: usize| u16::from_ne_bytes([out.data[o], out.data[o + 1]]);
-    let (da, dr, dg, db) = (
-        read(off) as f64,
-        read(off + 2) as f64,
-        read(off + 4) as f64,
-        read(off + 6) as f64,
-    );
+    // SAFETY: x,y are canvas coordinates; buffer geometry is validated.
+    let d = unsafe { out.data.get_unchecked_mut(off..off + 8) };
+    let rd = |o: usize| u16::from_ne_bytes([d[o], d[o + 1]]);
+    let (da, dr, dg, db) = (rd(0) as f64, rd(2) as f64, rd(4) as f64, rd(6) as f64);
     if sa == 0 {
         return;
     }
     if sa == 32768 {
-        let mut wr = |o: usize, v: u16| out.data[o..o + 2].copy_from_slice(&v.to_ne_bytes());
-        wr(off, sa);
-        wr(off + 2, sr);
-        wr(off + 4, sg);
-        wr(off + 6, sb);
+        let mut wr = |o: usize, v: u16| d[o..o + 2].copy_from_slice(&v.to_ne_bytes());
+        wr(0, sa);
+        wr(2, sr);
+        wr(4, sg);
+        wr(6, sb);
         return;
     }
     let mut src_a = sa as f64 / MAX16;
@@ -733,12 +733,12 @@ fn composite_premult_16(
     let new_blue = sb as f64 + db * one_minus;
     let mut wr = |o: usize, v: f64| {
         let u = (v + 0.5).clamp(0.0, MAX16) as u16;
-        out.data[o..o + 2].copy_from_slice(&u.to_ne_bytes());
+        d[o..o + 2].copy_from_slice(&u.to_ne_bytes());
     };
-    wr(off, new_alpha);
-    wr(off + 2, new_red);
-    wr(off + 4, new_green);
-    wr(off + 6, new_blue);
+    wr(0, new_alpha);
+    wr(2, new_red);
+    wr(4, new_green);
+    wr(6, new_blue);
 }
 
 /// Alpha-over composite for 32bpp float. Port of `CompositePremultFloat`.
@@ -753,19 +753,21 @@ fn composite_premult_32(
     sb: f32,
 ) {
     let off = y as usize * out.row_bytes + x as usize * 16;
-    let read = |o: usize| f32::from_ne_bytes(out.data[o..o + 4].try_into().unwrap());
-    let (da, dr, dg, db) = (read(off), read(off + 4), read(off + 8), read(off + 12));
+    // SAFETY: x,y are canvas coordinates; buffer geometry is validated.
+    let d = unsafe { out.data.get_unchecked_mut(off..off + 16) };
+    let read = |o: usize| f32::from_ne_bytes(d[o..o + 4].try_into().unwrap());
+    let (da, dr, dg, db) = (read(0), read(4), read(8), read(12));
 
     // legacy: dstP->alpha = srcP->alpha + dstP->alpha * oneMinusSrcA (f64 math, f32 store)
     if sa <= 0.0 {
         return;
     }
     if sa >= 1.0 {
-        let mut wr = |o: usize, v: f32| out.data[o..o + 4].copy_from_slice(&v.to_ne_bytes());
-        wr(off, sa);
-        wr(off + 4, sr);
-        wr(off + 8, sg);
-        wr(off + 12, sb);
+        let mut wr = |o: usize, v: f32| d[o..o + 4].copy_from_slice(&v.to_ne_bytes());
+        wr(0, sa);
+        wr(4, sr);
+        wr(8, sg);
+        wr(12, sb);
         return;
     }
     let mut src_a = sa as f64;
@@ -778,10 +780,10 @@ fn composite_premult_32(
     let new_red = (sr as f64 + dr as f64 * one_minus) as f32;
     let new_green = (sg as f64 + dg as f64 * one_minus) as f32;
     let new_blue = (sb as f64 + db as f64 * one_minus) as f32;
-    let mut wr = |o: usize, v: f32| out.data[o..o + 4].copy_from_slice(&v.to_ne_bytes());
+    let mut wr = |o: usize, v: f32| d[o..o + 4].copy_from_slice(&v.to_ne_bytes());
     // legacy clamps negatives to 0
-    wr(off, if new_alpha < 0.0 { 0.0 } else { new_alpha });
-    wr(off + 4, if new_red < 0.0 { 0.0 } else { new_red });
-    wr(off + 8, if new_green < 0.0 { 0.0 } else { new_green });
-    wr(off + 12, if new_blue < 0.0 { 0.0 } else { new_blue });
+    wr(0, if new_alpha < 0.0 { 0.0 } else { new_alpha });
+    wr(4, if new_red < 0.0 { 0.0 } else { new_red });
+    wr(8, if new_green < 0.0 { 0.0 } else { new_green });
+    wr(12, if new_blue < 0.0 { 0.0 } else { new_blue });
 }

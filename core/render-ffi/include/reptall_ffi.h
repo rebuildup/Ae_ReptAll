@@ -5,8 +5,8 @@
  * `cargo build --release` in core/ (see docs/build-rust-core.md) and linked
  * from the Win vcxproj / Mac XcodeGen project.
  *
- * Buffer conventions (premultiplied alpha, byte order matches AE PF_Pixel:
- * alpha, red, green, blue — "BGRA" in MSB-first u32 notation):
+ * Buffer conventions: logical 4-channel premultiplied; physical memory
+ * order is AE-native (PF_Pixel = alpha, red, green, blue). No swizzle.
  *   depth  8: 4 bytes/pixel, u8 channels in [0, 255]
  *   depth 16: 8 bytes/pixel, u16 channels in [0, 32768] (AE 0..32768 scale)
  *   depth 32: 16 bytes/pixel, f32 channels in [0, 1]

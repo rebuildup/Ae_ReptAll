@@ -13,7 +13,7 @@
 
 use std::time::Duration;
 
-use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion, Throughput};
+use criterion::{criterion_group, criterion_main, Bencher, BenchmarkId, Criterion, Throughput};
 use render_core::{CoreParams, ImageView, ImageViewMut};
 
 #[repr(C)]
@@ -129,51 +129,59 @@ fn bench_scenario(
     let cp = core_params(copies, step);
     let rp = ref_params(copies, step);
 
-    group.bench_with_input(BenchmarkId::new("rust_core", ""), |b, _| {
-        b.iter_batched(
-            || vec![0u8; input.data.len()],
-            |out| {
-                let iv = ImageView::new(
-                    &input.data,
-                    input.width as u32,
-                    input.height as u32,
-                    input.row_bytes,
-                    8,
-                );
-                let mut ov = ImageViewMut::new(
-                    &mut out[..],
-                    input.width as u32,
-                    input.height as u32,
-                    input.row_bytes,
-                    8,
-                );
-                render_core::render(&cp, &iv, &mut ov).unwrap();
-            },
-            criterion::BatchSize::LargeInput,
-        )
-    });
-
-    group.bench_with_input(BenchmarkId::new("ref_harness", ""), |b, _| {
-        b.iter_batched(
-            || vec![0u8; input.data.len()],
-            |out| {
-                let rp = rp;
-                unsafe {
-                    reptall_ref_render_frame(
-                        &rp,
-                        input.data.as_ptr() as *mut u8,
-                        input.row_bytes as i64,
-                        out.as_mut_ptr(),
-                        input.row_bytes as i64,
-                        input.width as i64,
-                        input.height as i64,
+    group.bench_with_input(
+        BenchmarkId::new("rust_core", ""),
+        &(),
+        |b: &mut Bencher, _| {
+            b.iter_batched(
+                || vec![0u8; input.data.len()],
+                |mut out| {
+                    let iv = ImageView::new(
+                        &input.data,
+                        input.width as u32,
+                        input.height as u32,
+                        input.row_bytes,
                         8,
                     );
-                }
-            },
-            criterion::BatchSize::LargeInput,
-        )
-    });
+                    let mut ov = ImageViewMut::new(
+                        &mut out[..],
+                        input.width as u32,
+                        input.height as u32,
+                        input.row_bytes,
+                        8,
+                    );
+                    render_core::render(&cp, &iv, &mut ov).unwrap();
+                },
+                criterion::BatchSize::LargeInput,
+            )
+        },
+    );
+
+    group.bench_with_input(
+        BenchmarkId::new("ref_harness", ""),
+        &(),
+        |b: &mut Bencher, _| {
+            b.iter_batched(
+                || vec![0u8; input.data.len()],
+                |mut out| {
+                    let rp = rp;
+                    unsafe {
+                        reptall_ref_render_frame(
+                            &rp,
+                            input.data.as_ptr() as *mut u8,
+                            input.row_bytes as i64,
+                            out.as_mut_ptr(),
+                            input.row_bytes as i64,
+                            input.width as i64,
+                            input.height as i64,
+                            8,
+                        );
+                    }
+                },
+                criterion::BatchSize::LargeInput,
+            )
+        },
+    );
 
     group.finish();
 }

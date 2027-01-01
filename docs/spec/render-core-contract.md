@@ -62,9 +62,29 @@ ExtractParameters が読む index が実際の登録順と一致するように�
 
 | 深度 | ピクセル | スケール | 経路 |
 | --- | --- | --- | --- |
-| 8bpp | BGRA u8×4（メモリ順 A,R,G,B、事前乗算） | 0..255 | kernel 8bit 経路 |
-| 16bpp | BGRA u16×4 | 0..32768 (AE 0..32768) | kernel 16bit 経路（`PF_WORLD_IS_DEEP`） |
-| 32bpp | BGRA f32×4 | 0.0..1.0 | kernel float 経路（`PF_GetPixelFormat == ARGB128`） |
+| 8bpp | 論理4ch premultiplied u8×4 | 0..255 | kernel 8bit 経路 |
+| 16bpp | 論理4ch premultiplied u16×4 | 0..32768 (AE 0..32768) | kernel 16bit 経路（`PF_WORLD_IS_DEEP`） |
+| 32bpp | 論理4ch premultiplied f32×4 | 0.0..1.0 | kernel float 経路（`PF_GetPixelFormat == ARGB128`） |
+
+### チャネル順（ SUPERVISION 横断裁定 2027-01-01 準拠 ）
+
+深度のチャネル指定は**論理4ch premultiplied**とし、物理メモリ順は
+**AEネイティブ順（`PF_Pixel` = `{alpha, red, green, blue}` = ARGB順）をそのまま**
+渡す。swizzle（BGRA等への並べ替え）は禁止・bit互換が前提。本実装の
+Rustコア・FFI・ref harness stubはすべてAEネイティブ順で読み書きし、
+golden試験はref harness（旧実装）の出力とバイト比較することで順序の
+正しさを固定している。
+
+### 浮動小数の縮約（FMA）について
+
+ref harness は `-ffp-contract=off` 固定ビルドを**参照契約**とする
+（GCCの既定はプラットフォーム/標準モードで異なるため。sep_color のCI実証で
+旧カーネル自身の32bpp出力がFMA縮約で変化することが確認済み）。
+したがって **32bppのプラットフォーム横断bit一致は旧実装の性質として保証外**。
+8/16bppの整数経路は縮約の影響を受けず、丸め演算が同一である限り
+bit一致する。本リポジトリの32bpp goldenは「同一libm・同一縮約設定の
+環境」での等価性を検証するもの（CIの`make check-golden`はubuntu-latest
+上でこの条件を満たす）。
 
 ホストは出力ワールドの深度検出（`PF_WORLD_IS_DEEP` + `PF_WorldSuite2`）を
 行い、入力・出力同一の depth code をC ABIに渡す。`PF_OutFlag_DEEP_COLOR_AWARE`

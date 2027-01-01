@@ -1,0 +1,83 @@
+# verify.yml — ホスト外描画比較（aexlo）の手動実行CI（Issue #4 / ADR-0003）
+#
+# 旧SHA版と候補版のプラグインバイナリを別プロセスでロードし、同一入力で
+# 描画して差分比較する（verify/aexlo/）。SUPERVISION §5.5。
+#
+# **NOT_RUN**: このworkflowは SDK 取得（secrets.AE_SDK_DOWNLOAD_TOKEN）が
+# 必要で、tokenは失効中のため SDK 取得 step で失敗する。token更新後に
+# workflow_dispatch で手動実行する（ADR-0003「NOT_RUN基準」準拠。失敗は
+# 成功扱いにしない）。
+name: verify
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # 比較元（旧実装）と候補のSHA。候補はこのworkflowを実行するブランチhead。
+  OLD_SHA: 44af0d364647fd9ff64f0817b65021e12fb42e1e
+
+jobs:
+  aexlo-compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            plugin: Win/x64/Release/ReptAll.aex
+          - os: macos-26
+            plugin: build/Release/ReptAll.plugin
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Report NOT_RUN preconditions
+        run: |
+          echo "::notice::This job requires the Adobe AE SDK (AE_SDK_DOWNLOAD_TOKEN)."
+          echo "If the SDK download step fails, the result is NOT_RUN (ADR-0003):"
+          echo "re-run after the secret is renewed."
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Download After Effects SDK
+        # SDK取得: private repo rebuildup/my-ae-sdk-storage release "sdk".
+        # token失効中はここで失敗する (= NOT_RUN、成功扱いにしない)。
+        run: |
+          curl -fL -o sdk.zip \
+            -H "Authorization: Bearer ${{ secrets.AE_SDK_DOWNLOAD_TOKEN }}" \
+            "https://api.github.com/repos/rebuildup/my-ae-sdk-storage/releases/assets/$( \
+              curl -fsSL -H 'Accept: application/vnd.github+json' \
+              https://api.github.com/repos/rebuildup/my-ae-sdk-storage/releases/tags/sdk \
+              | jq -r '.assets[] | select(.name | contains("${{ runner.os == 'Windows' && 'win' || 'mac' }}")) | .id' | head -1)"
+          mkdir -p AE_SDK && unzip -q sdk.zip -d AE_SDK
+
+      - name: Build candidate plugin (Rust core + host)
+        run: |
+          cargo build --release
+          # platform-specific plugin build (same steps as build.yml)
+          # windows: msbuild Win/ReptAll.sln /p:Configuration=Release /p:Platform=x64
+          # macos: bash scripts/ae-macos.sh build-release
+
+      - name: Build old plugin (baseline SHA)
+        run: |
+          git worktree add ../old ${{ env.OLD_SHA }}
+          # build the old binary the same way (without the Rust core: it predates it)
+
+      - name: Run aexlo comparison
+        run: |
+          cargo run --release --manifest-path verify/aexlo/driver/Cargo.toml -- \
+            compare \
+            --old ../old/${{ matrix.plugin }} \
+            --new ${{ matrix.plugin }} \
+            --golden verify/golden \
+            --report verify-aexlo-report.json
+
+      - name: Upload comparison report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aexlo-report-${{ matrix.os }}
+          path: verify-aexlo-report.json

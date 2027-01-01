@@ -36,8 +36,10 @@ pub struct AcGeometry {
 pub struct AcBuffer {
     pub ptr: *mut u8,
     pub geom: AcGeometry,
-    /// 8: BGRA u8x4 (premultiplied), 16: BGRA u16x4 (AE 0..32768 scale), 32: BGRA f32x4.
-    /// ("BGRA" in MSB-first u32 notation; byte order matches AE PF_Pixel: A,R,G,B.)
+    /// Logical 4-channel premultiplied, physical memory order is AE-native
+    /// (PF_Pixel = alpha, red, green, blue). No swizzle. (SUPERVISION ruling:
+    /// the historical "BGRA" notation is retired.)
+    /// 8: u8x4, 16: u16x4 (AE 0..32768 scale), 32: f32x4.
     pub depth: u8,
 }
 

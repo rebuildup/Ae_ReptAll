@@ -9,11 +9,16 @@
 //! All public entry points are pure functions over their arguments and are
 //! safe to call concurrently (verified by `tests/concurrency.rs`).
 //!
-//! Depth conventions (premultiplied alpha, memory channel order
-//! alpha/red/green/blue — "BGRA" in MSB-first u32 notation):
+//! Depth conventions: logical 4-channel premultiplied; physical memory order
+//! is AE-native (PF_Pixel = alpha, red, green, blue). No swizzle.
 //! - 8bpp: 4 bytes/pixel, `u8` channels in `[0, 255]`
 //! - 16bpp: 8 bytes/pixel, `u16` channels in `[0, 32768]` (AE 0..32768 scale)
 //! - 32bpp: 16 bytes/pixel, `f32` channels in `[0, 1]`
+//!
+//! Floating point: the reference contract is the ref harness built with
+//! `-ffp-contract=off`. Cross-platform bit-identity of the 32bpp path is NOT
+//! guaranteed (the legacy kernel itself varies with FMA contraction);
+//! 8/16bpp integer paths are contraction-insensitive and bit-identical.
 
 pub mod kernel;
 pub mod params;

@@ -52,14 +52,48 @@ jobs:
       - name: Clippy
         if: steps.workspace.outputs.present == 'true'
         working-directory: core
-        run: cargo clippy --workspace -- -D warnings
+        # --all-features enables the test-only panic-injection feature so the
+        # catch_unwind boundary test runs in CI (never enabled in release
+        # staticlib builds for the host).
+        run: cargo clippy --workspace --all-features -- -D warnings
 
       - name: Test (debug)
         if: steps.workspace.outputs.present == 'true'
         working-directory: core
-        run: cargo test --workspace
+        run: cargo test --workspace --all-features
 
       - name: Test (release)
         if: steps.workspace.outputs.present == 'true'
         working-directory: core
-        run: cargo test --workspace --release
+        run: cargo test --workspace --all-features --release
+
+      # Golden regeneration determinism check (SUPERVISION 5.3): rebuild the
+      # reference harness and verify the committed verify/golden fixtures
+      # reproduce byte-identically. Requires g++/make (preinstalled on
+      # ubuntu-latest).
+      - name: Golden regeneration check
+        if: steps.workspace.outputs.present == 'true'
+        run: make -C ref check-golden
+
+  # Quiet-environment bench (SUPERVISION 5.4 / cross-cutting ruling 2027-01-01):
+  # the dev machine is multi-tenant and noisy, so proof of improvement on the
+  # major loads is finalized by re-running this job and comparing the archived
+  # verify/bench/results-*.json. Until then the recorded verdict stays
+  # "improvement unproven" and no optimization completion is claimed.
+  bench:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core
+      - name: Run criterion benches (Rust core vs ref harness)
+        working-directory: core
+        run: cargo bench -p render-bench
+      - name: Upload criterion report
+        uses: actions/upload-artifact@v4
+        with:
+          name: criterion-report
+          path: core/target/criterion/
