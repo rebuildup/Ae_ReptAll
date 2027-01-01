@@ -168,7 +168,7 @@ fn opacity_ramp_scales_alpha() {
     let (w, h) = (16u32, 16u32);
     let row = w as usize * 4;
     let mut input = vec![0u8; row * h as usize];
-    for px in input.chunks_exact_mut(4) {
+    for px in input.as_chunks_mut::<4>().0 {
         px.copy_from_slice(&[255, 200, 150, 100]); // fully opaque source
     }
     let mut out_full = vec![0u8; row * h as usize];

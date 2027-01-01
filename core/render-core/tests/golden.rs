@@ -8,6 +8,7 @@
 //!   harness re-render variance was verified to be 0 via `make -C ref
 //!   stability`, so this tolerance only guards cross-libm drift of the
 //!   committed dumps on CI runners)
+//!
 //! Also verifies sha256(input) against verify/golden/manifest.json.
 //!
 //! Reports max abs error / diff pixel count / non-finite count on failure.

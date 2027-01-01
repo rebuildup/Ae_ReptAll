@@ -9,6 +9,7 @@
 //!   - 4k_light:    1 copy, defaults
 //!   - 4k_heavy:   10 copies, step (37,23,0)
 //!   - 4k_offscreen: 10 copies, step (600,300,0) — most copies culled by bbox
+//!
 //! Run: cargo bench -p render-bench (results archived to verify/bench/).
 
 use std::time::Duration;
@@ -167,20 +168,17 @@ fn bench_scenario(
         |b: &mut Bencher, _| {
             b.iter_batched(
                 || vec![0u8; input.data.len()],
-                |mut out| {
-                    let rp = rp;
-                    unsafe {
-                        reptall_ref_render_frame(
-                            &rp,
-                            input.data.as_ptr() as *mut u8,
-                            input.row_bytes as i64,
-                            out.as_mut_ptr(),
-                            input.row_bytes as i64,
-                            input.width as i64,
-                            input.height as i64,
-                            8,
-                        );
-                    }
+                |mut out| unsafe {
+                    reptall_ref_render_frame(
+                        &rp,
+                        input.data.as_ptr() as *mut u8,
+                        input.row_bytes as i64,
+                        out.as_mut_ptr(),
+                        input.row_bytes as i64,
+                        input.width as i64,
+                        input.height as i64,
+                        8,
+                    );
                 },
                 criterion::BatchSize::LargeInput,
             )
