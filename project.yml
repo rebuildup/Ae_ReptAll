@@ -35,6 +35,15 @@ targets:
         optional: false
       - path: "${AE_SDK_ROOT}/Examples/Util/MissingSuiteError.cpp"
         optional: false
+    # Issue #4: the render kernel lives in the Rust workspace (core/).
+    # Build the staticlib before compiling so ReptAll.cpp can include
+    # reptall_ffi.h and link reptall_render_frame (see docs/build-rust-core.md).
+    preBuildScripts:
+      - name: Build Rust render core
+        script: |
+          set -e
+          cd "$SRCROOT/core"
+          cargo build --release
     dependencies:
       - sdk: Cocoa.framework
     settings:
@@ -45,6 +54,11 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         HEADER_SEARCH_PATHS:
           - "$(SRCROOT)"
+          - "$(SRCROOT)/core/render-ffi/include"
+        # Link the Rust render core staticlib (built by the pre-build phase).
+        OTHER_LDFLAGS:
+          - "$(inherited)"
+          - "$(SRCROOT)/core/target/release/librender_ffi.a"
         # The Adobe SDK is third-party code. Passing its include directories via
         # -isystem instead of -I keeps the SDK's own warnings out of this build
         # log, so a warning here means our code, not the SDK's.

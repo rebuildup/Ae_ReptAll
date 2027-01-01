@@ -86,48 +86,35 @@ typedef short int			int16;
 #define REPTALL_SCALE_DFLT      100.0
 
 // ============================================================================
-// Unified Parameter Indices
+// Parameter Indices
 // ============================================================================
-// Parameter indices used for array indexing - must match order in ParamsSetup
-// Bounds checking is performed at runtime through parameter count validation
+// Parameter indices must match the registration order in ParamsSetup:
+// index 0 is the implicit source-layer input, followed by the 8 registered
+// parameters. REPTALL_NUM_PARAMS therefore equals the value reported via
+// out_data->num_params (input layer + 8 registered parameters = 9).
+//
+// CONTRACT FIX (Issue #4, see docs/spec/render-core-contract.md): the previous
+// enum counted 24 reserved-but-unregistered parameter slots, so
+// out_data->num_params reported 24 while ParamsSetup registered only 8
+// parameters. After Effects rejected the effect with a parameter-count
+// mismatch and it could not be applied. The indices now follow the actual
+// registration order; the disk IDs below are UNCHANGED (AEP key stability).
+// Future parameters (PARAMETER_SPEC.md Phase 2+) must be appended in
+// registration order, with stable disk IDs.
 
 enum {
-	REPTALL_INPUT = 0,           // Source layer input
+	REPTALL_INPUT = 0,           // Source layer input (implicit, index 0)
 
-	// Copy count parameters
-	REPTALL_COPIES_X = 1,        // Number of copies in X
-	REPTALL_COPIES_Y,            // Number of copies in Y
-	REPTALL_COPIES_Z,            // Number of copies in Z
-
-	// Transform step parameters
-	REPTALL_STEP_X,              // X step per copy
-	REPTALL_STEP_Y,              // Y step per copy
-	REPTALL_STEP_Z,              // Z step per copy
+	REPTALL_COPIES_X = 1,        // Copies X (slider)
+	REPTALL_STEP_X,              // Step X per copy
+	REPTALL_STEP_Y,              // Step Y per copy
+	REPTALL_STEP_Z,              // Step Z per copy
 	REPTALL_STEP_ROTATE_X,       // X rotation step per copy
 	REPTALL_STEP_ROTATE_Y,       // Y rotation step per copy
 	REPTALL_STEP_ROTATE_Z,       // Z rotation step per copy
 	REPTALL_STEP_SCALE,          // Scale step per copy (%)
-	REPTALL_STEP_OPACITY,        // Opacity step per copy
 
-	// Base transform parameters
-	REPTALL_BASE_POS_X,          // Base position X
-	REPTALL_BASE_POS_Y,          // Base position Y
-	REPTALL_BASE_POS_Z,          // Base position Z
-	REPTALL_BASE_ROT_X,          // Base rotation X
-	REPTALL_BASE_ROT_Y,          // Base rotation Y
-	REPTALL_BASE_ROT_Z,          // Base rotation Z
-	REPTALL_BASE_SCALE,          // Base scale
-	REPTALL_BASE_OPACITY,        // Base opacity
-
-	// Offset/distribution parameters
-	REPTALL_OFFSET_MODE,         // Offset mode (linear/radial/etc)
-	REPTALL_OFFSET_VALUE,        // Offset value
-
-	// Camera/composite parameters
-	REPTALL_COMP_MODE,           // Composite mode (add/screen/normal/etc)
-	REPTALL_CAMERA_AWARE,        // Enable camera depth sorting
-
-	REPTALL_NUM_PARAMS           // Must be last, represents total parameter count
+	REPTALL_NUM_PARAMS           // 9: input + 8 registered (matches ParamsSetup)
 };
 
 // Disk IDs for parameter persistence
@@ -160,40 +147,6 @@ enum {
 // ============================================================================
 // Data Structures - Scalable architecture for full parameter support
 // ============================================================================
-
-// Per-copy transform state
-// Represents the complete transform of a single copy
-struct CopyTransform {
-	PF_FpLong position[3];        // x, y, z position
-	PF_FpLong rotation[3];        // x, y, z rotation (degrees)
-	PF_FpLong scale;              // uniform scale (percent)
-	PF_FpLong opacity;            // opacity (0-100)
-	PF_FpLong world_matrix[16];   // 4x4 transformation matrix
-	PF_FpLong view_scale;         // perspective scale factor
-	A_Boolean visible;            // visibility flag
-	PF_FpLong camera_depth;       // distance from camera for sorting
-
-	// Constructor for auto-initialization
-	CopyTransform() {
-		Clear();
-	}
-
-	// Initialize to default values
-	void Clear() {
-		for (int i = 0; i < 3; i++) {
-			position[i] = 0.0;
-			rotation[i] = 0.0;
-		}
-		scale = 100.0;
-		opacity = 100.0;
-		for (int i = 0; i < 16; i++) {
-			world_matrix[i] = (i % 5 == 0) ? 1.0 : 0.0;  // Identity matrix
-		}
-		view_scale = 1.0;
-		visible = TRUE;
-		camera_depth = 0.0;
-	}
-};
 
 // Complete parameter state
 // Holds all user-adjustable parameters from the effect UI
@@ -259,28 +212,11 @@ extern "C" {
 		PF_ParamDef		*params[],
 		ReptAllState	*outState);
 
-	// Phase 2: Compute transform for each copy (handles stepping)
-	PF_Err ComputeCopyTransforms(
-		const ReptAllState	*state,
-		CopyTransform		*transforms,
-		A_long				*numTransforms,
-		PF_InData			*in_data);
-
-	// Phase 3: Sort copies by camera depth for proper Z-order
-	void SortCopiesByDepth(
-		CopyTransform	*transforms,
-		A_long			count,
-		PF_Boolean		cameraAware);
-
-	// Phase 4: Render each copy with bilinear sampling
-	PF_Err RenderCopies(
-		PF_InData		*in_data,
-		PF_OutData		*out_data,
-		const ReptAllState	*state,
-		const CopyTransform	*transforms,
-		A_long			transformCount,
-		PF_EffectWorld	*srcP,
-		PF_LayerDef		*output);
+	// Phases 2-4 (per-copy transform stepping, camera-depth sort, bilinear
+	// sampling and premultiplied compositing) moved to the Rust render core:
+	// core/render-core (kernel) + core/render-ffi (C ABI reptall_render_frame).
+	// The legacy kernel snapshot is preserved under ref/legacy for the golden
+	// equivalence tests (verify/golden).
 
 #ifdef __cplusplus
 }
