@@ -1,0 +1,55 @@
+{
+  "date": "2027-01-01",
+  "description": "paired bench, FINAL land candidate: head 5b70876 (fix: restrict the on-grid sampling fast path to 8/16bpp per supervisor ruling Minor-1(b) — 32bpp keeps the legacy bilinear path). All five cases rust/ref < 1.0.",
+  "command": "gh workflow run core.yml -R rebuildup/Ae_ReptAll --ref 6 (workflow_dispatch bench job) -> cargo bench -p render-bench --bench paired",
+  "ci_run": "https://github.com/rebuildup/Ae_ReptAll/actions/runs/53201491523 (branch 6, head 5b70876)",
+  "commit": "5b70876",
+  "environment": {
+    "os": "ubuntu-latest (GitHub Actions)",
+    "rustc": "stable via dtolnay/rust-toolchain@stable (1.101.0)",
+    "note": "quiet single-tenant CI runner; interleaved paired sampling (rust sample immediately followed by ref sample); verdict metric is the median over pairs of t_rust/t_ref, which cancels runner drift"
+  },
+  "notes": "FINAL verdict on the land candidate: all five cases rust/ref < 1.0 (major loads 0.73-0.76, offscreen 0.62). Improvement target (paired < 1.0 on major loads) MET.",
+  "cases": [
+    {
+      "id": "1080p_light",
+      "rust_median_ms": 44.465174,
+      "rust_min_ms": 39.595231,
+      "ref_median_ms": 60.020339,
+      "ref_min_ms": 53.719585,
+      "paired_ratio_median": 0.756306
+    },
+    {
+      "id": "1080p_heavy",
+      "rust_median_ms": 407.82632,
+      "rust_min_ms": 395.455044,
+      "ref_median_ms": 556.578774,
+      "ref_min_ms": 544.271855,
+      "paired_ratio_median": 0.732318
+    },
+    {
+      "id": "4k_light",
+      "rust_median_ms": 185.724681,
+      "rust_min_ms": 174.167706,
+      "ref_median_ms": 253.163279,
+      "ref_min_ms": 230.205784,
+      "paired_ratio_median": 0.740843
+    },
+    {
+      "id": "4k_heavy",
+      "rust_median_ms": 1736.234169,
+      "rust_min_ms": 1678.851459,
+      "ref_median_ms": 2363.755383,
+      "ref_min_ms": 2282.848317,
+      "paired_ratio_median": 0.735358
+    },
+    {
+      "id": "4k_offscreen",
+      "rust_median_ms": 681.386591,
+      "rust_min_ms": 653.007743,
+      "ref_median_ms": 1109.632039,
+      "ref_min_ms": 1075.814785,
+      "paired_ratio_median": 0.616193
+    }
+  ]
+}

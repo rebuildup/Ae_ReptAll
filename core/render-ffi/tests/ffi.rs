@@ -15,7 +15,7 @@ fn geom(w: u32, h: u32, row_bytes: usize) -> AcGeometry {
     }
 }
 
-fn buf<'a>(data: &'a mut [u8], w: u32, h: u32, row_bytes: usize, depth: u8) -> AcBuffer {
+fn buf(data: &mut [u8], w: u32, h: u32, row_bytes: usize, depth: u8) -> AcBuffer {
     AcBuffer {
         ptr: data.as_mut_ptr(),
         geom: geom(w, h, row_bytes),
@@ -181,8 +181,8 @@ fn overflow_rejected() {
 fn misaligned_rejected() {
     // 16bpp buffer at odd address
     let mut backing = vec![0u8; 8 * 8 * 8 + 2];
-    let mut input_slice = &mut backing[1..];
-    let inb = buf(&mut input_slice, 8, 8, 8 * 8, 16);
+    let input_slice = &mut backing[1..];
+    let inb = buf(input_slice, 8, 8, 8 * 8, 16);
     let mut output = vec![0u8; 8 * 8 * 8];
     let mut outb = buf(&mut output, 8, 8, 8 * 8, 16);
     let p = default_params();
@@ -192,9 +192,9 @@ fn misaligned_rejected() {
 
     // 32bpp at 2-mod-4 address
     let mut backing2 = vec![0u8; 8 * 8 * 16 + 4];
-    let mut input_slice2 = &mut backing2[2..];
+    let input_slice2 = &mut backing2[2..];
     let mut output2 = vec![0u8; 8 * 8 * 16];
-    let inb = buf(&mut input_slice2, 8, 8, 8 * 16, 32);
+    let inb = buf(input_slice2, 8, 8, 8 * 16, 32);
     let mut outb = buf(&mut output2, 8, 8, 8 * 16, 32);
     let mut err = AcStatus::Ok;
     let s = unsafe { reptall_render_frame(&p, &inb, &mut outb, ptr::null_mut(), &mut err) };
@@ -293,7 +293,6 @@ fn ffi_concurrent_calls() {
         (0..6)
             .map(|_| {
                 let input = input.clone();
-                let p = p;
                 s.spawn(move || {
                     let mut input = input;
                     let mut out = vec![0u8; input.len()];
@@ -370,9 +369,9 @@ fn golden_smoke_through_ffi() {
         }
     }
     let mut in_buf = input_raw.clone(); // mutable copy: AcBuffer.ptr is *mut u8
-    let mut inb = buf(&mut in_buf[in_org..], w, h, in_rb, 8);
+    let inb = buf(&mut in_buf[in_org..], w, h, in_rb, 8);
     let mut outb = buf(&mut out_buf[out_org..], w, h, out_rb, 8);
-    let (s, err) = render_ffi(&params, &mut inb, &mut outb);
+    let (s, err) = render_ffi(&params, &inb, &mut outb);
     assert_eq!((s, err), (AcStatus::Ok, AcStatus::Ok));
     assert_eq!(out_buf, expected_raw, "FFI golden smoke must be byte-exact");
 }
