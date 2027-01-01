@@ -67,6 +67,22 @@ jobs:
         working-directory: core
         run: cargo test --workspace --all-features --release
 
+      # Cross-target check (supervision ruling 2027-01-01, mirrored from
+      # Ae_Stretch 071366b): no x86-only code may leak into the mac-arm64
+      # product target. Compile-only (SDK-free); catches E0433-style cfg
+      # leaks across the workspace.
+      - name: cargo check (aarch64 cross-target)
+        if: steps.workspace.outputs.present == 'true'
+        run: |
+          # render-bench's build script compiles the C++ ref harness with the
+          # cc crate for the target, so the cross g++ is required for the
+          # workspace-wide check (still SDK-free).
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq g++-aarch64-linux-gnu
+          rustup target add aarch64-unknown-linux-gnu
+          cargo check --workspace --target aarch64-unknown-linux-gnu
+        working-directory: core
+
       # Golden regeneration determinism check (SUPERVISION 5.3): rebuild the
       # reference harness and verify the committed verify/golden fixtures
       # reproduce byte-identically. Requires g++/make (preinstalled on
