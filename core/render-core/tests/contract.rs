@@ -228,7 +228,7 @@ fn pipl_identity_frozen() {
         "https://github.com/rebuildup/Ae_ReptAll",
         "0x02000000", // PF_OutFlag_DEEP_COLOR_AWARE (global outflags, PR #3 fix)
         "6  /* PF_OutFlag2_I_USE_3D_CAMERA (0x2) | PF_OutFlag2_I_USE_3D_LIGHTS (0x4) */",
-        "557057\t/* 1.1 */",
+        "589825\t/* 1.2 */",
     ] {
         assert!(r.contains(needle), "PiPL must contain {needle}");
     }

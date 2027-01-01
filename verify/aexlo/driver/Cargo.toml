@@ -1,6 +1,6 @@
 [package]
 name = "reptall-aexlo-compare"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2021"
 publish = false
 description = "Host-external old-vs-candidate render comparison driver using aexlo (Issue #4; runs on win/mac CI only)"

@@ -16,8 +16,8 @@
 | Category | `361do_plugins` | 同上 |
 | Entry point | `EffectMain` | 同上 |
 | Support URL | `https://github.com/rebuildup/Ae_ReptAll` | 同上 |
-| AE_Effect_Version | 557057 (1.1) | `ReptAllPiPL.r` |
-| Version (PF_VERSION) | 1.1.0 DEVELOP build 1 | `ReptAll.h` |
+| AE_Effect_Version | 589825 (1.2) | `ReptAllPiPL.r` |
+| Version (PF_VERSION) | 1.2.0 DEVELOP build 1 | `ReptAll.h` |
 | Global out_flags | `0x02000000` (`PF_OutFlag_DEEP_COLOR_AWARE`) | PiPL / `GlobalSetup` 一致 |
 | out_flags2 | 6 (`I_USE_3D_CAMERA \| I_USE_3D_LIGHTS`) | PiPL / `GlobalSetup` 一致 |
 

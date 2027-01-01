@@ -7,7 +7,7 @@
 
 ## 正本
 - 正本は GitHub（本リポジトリ）。released state = 既定ブランチ `master`。
-- active release branch: `release-1-2-0`（現行PiPL version 1.1.0 の次のminor = 1.2.0。命名根拠は `docs/adr/0001`）。
+- active release branch: `release-1-2-0`（PiPL version 1.2.0。1.1.0 の次のminor。命名根拠は `docs/adr/0001`、bumpはRelease PR）。
 - 仕様・経緯は `docs/spec/`・`docs/adr/`、作業は Issue / PR で管理。ticket branch は Issue番号のみ（例: `1`）。
 
 ## bootstrap
