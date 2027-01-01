@@ -44,18 +44,24 @@
 
 外部依存はない（writing-discipline に `requires-skills` なし）。
 
-## release branch `release-1-1-0` の命名根拠
+## release branch `release-1-2-0` の命名根拠
 
 - 現行 `ReptAllPiPL.r` の `AE_Effect_Version` は `557057 /* 1.1 */`、
   `ReptAll.h` は `MAJOR_VERSION 1 / MINOR_VERSION 1 / BUG_VERSION 0` を宣言する。
-- repositoryにはtag・releaseがまだ存在しないため、本統合サイクルが
-  **version 1.1.0 の最初の正式release** にあたる。よってtarget release branchは
-  `release-1-1-0` とする。
+  すなわち現行 version は **1.1.0**。
+- release branch 規約（SUPERVISION §2・監督裁定 2027-01-01）は
+  **target version = 現行PiPL/CHANGELOG version の次の minor（全repo共通）**。
+  1.1.0 の次のminorは **1.2.0**（規則どおり）であり、target release branchは
+  `release-1-2-0` とする。
+  （初出時に「本統合サイクルが 1.1.0 の最初のrelease」として `release-1-1-0` とした
+  命名はこの規約に合わないため、監督裁定により rename した。旧branchは削除済み。）
 - ticket PRではversion bumpを行わない（PiPL・CHANGELOG類は本PRの対象外）。
   次回以降のminorは PiPL/CHANGELOG を基準に別途判断する。
 
 ## 従属する変更
 
 - `mise.toml`: `skills-bootstrap`（lockからの復元）/ `skills-update` /
-  `test:core`（Issue #4/#6で`core/`追加後に有効化する雛形）。
+  `test:core`（Issue #4で`core/`追加後に有効化する雛形）。
 - CI: `.github/workflows/core.yml`（ADR-0003参照）。
+- `docs/spec/render-core-contract.md` は Issue #4（コアPR）で作成する。
+  基盤PRでは作成しない。
