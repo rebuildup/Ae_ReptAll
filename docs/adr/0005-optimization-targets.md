@@ -1,14 +1,16 @@
 # ADR-0005: 最適化対象・目標・実測（Issue #4）
 
 - Status: accepted（**Issue #6対応により更新。最終判定: 主要負荷4条件で
-  旧実装比 -16〜17%・画面外 -29%の改善を静穏CI bench run 53198904507で
-  確定。初期状態の劣化は解消済み**）
+  旧実装比 -24〜27%・画面外 -38%の改善を静穏CI bench run 53201491523
+  （land候補 head 5b70876、on-grid高速経路は8/16bpp限定）で確定。
+  初期状態の劣化は解消済み**）
 - Date: 2027-01-01
 - Related: Issue #4, Issue #6, SUPERVISION §5.4, ADR-0004, docs/spec/render-core-contract.md
 - 実測データ: `verify/bench/results-2027-01-01.json`（開発機・参考値）、
   `verify/bench/results-ci-2027-01-01.json`（静穏CI・初期状態）、
   `verify/bench/results-ci-53195339886-paired.json`（中間・未達）、
-  `verify/bench/results-ci-53198904507-paired.json`（**最終・達成**）
+  `verify/bench/results-ci-53198904507-paired.json`（参考・Minor-1(b)前）、
+  `verify/bench/results-ci-53201491523-paired.json`（**最終・達成**）
 
 ## 主要負荷（事前指定）
 
@@ -215,7 +217,28 @@ criterionブロック計測（同run内同時測定・一貫）で主要4条件�
 （第3回比で大幅改善も主要4条件は未達）。
 生データ: `verify/bench/results-ci-53195339886-paired.json`。
 
-### 第5回（run 53198904507、head 968b7c9）— **達成**
+### 第6回（run 53201491523、head 5b70876）— **達成（最終land候補）**
+
+監督裁定 Minor-1(b)（on-grid高速経路を8/16bppに限定、32bppは旧bilinear
+経路のまま）を適用した最終headでの確定値。bench主要負荷は全て8bpp
+シナリオ（Issue #4事前指定）のため影響なし:
+
+| scenario | paired比（判定指標） | 判定 |
+| --- | --- | --- |
+| 1080p_light | **0.756** | 改善（rust 24.4%速い） |
+| 1080p_heavy | **0.732** | 改善（rust 26.8%速い） |
+| 4k_light | **0.741** | 改善（rust 25.9%速い） |
+| 4k_heavy | **0.735** | 改善（rust 26.5%速い） |
+| 4k_offscreen | **0.616** | 改善（rust 38.4%速い） |
+
+生データ: `verify/bench/results-ci-53201491523-paired.json`。
+**land候補の記録対象はこの第6回（head 5b70876）**。
+
+### 参考（第5回、run 53198904507、head 968b7c9 — Minor-1(b)適用前）
+
+当初の32bppにも高速経路を適用した版（裁定により差し戻し）:
+paired比 0.834 / 0.831 / 0.836 / 0.837 / 0.710。
+生データ: `verify/bench/results-ci-53198904507-paired.json`。
 
 施策4追加後の最終値（criterionブロック計測とpaired比が一致）:
 
@@ -232,7 +255,11 @@ criterionブロック計測（同run内同時測定・一貫）で主要4条件�
 
 ## 最終判定（Issue #6）
 
-**主要負荷4条件すべてで旧実装比 -16〜17%、画面外 -29%の改善を静穏CI
-bench（run 53198904507、branch 6 head 968b7c9）で確定。Issue #6の
-劣化（+4.9〜15.8%）は解消された。** 開発機の実時間（比0.65〜0.77）は
-参考値。Ir（決定論的）でも rust < ref を確認済み。
+**主要負荷4条件すべてで旧実装比 -24〜27%、画面外 -38%の改善を静穏CI
+bench（run 53201491523、branch 6 land候補 head 5b70876）で確定。
+Issue #6の劣化（+4.9〜15.8%）は解消された。** on-grid高速経路は
+監督裁定（Minor-1(b)）どおり 8/16bpp に限定し、32bpp は旧bilinear経路を
+維持（非有限チャネルの旧挙動保存）。劣化解消自体は高速経路なしの
+ラウンド2（head 6699a80、比1.054〜1.095）で既に成立しており、高速経路は
+追加改善。開発機の実時間（比0.65〜0.77）は参考値。
+Ir（決定論的）でも rust < ref を確認済み。
