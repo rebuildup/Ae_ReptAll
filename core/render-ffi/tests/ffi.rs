@@ -193,8 +193,9 @@ fn misaligned_rejected() {
     // 32bpp at 2-mod-4 address
     let mut backing2 = vec![0u8; 8 * 8 * 16 + 4];
     let mut input_slice2 = &mut backing2[2..];
+    let mut output2 = vec![0u8; 8 * 8 * 16];
     let inb = buf(&mut input_slice2, 8, 8, 8 * 16, 32);
-    let mut outb = buf(&mut output, 8, 8, 8 * 8, 8);
+    let mut outb = buf(&mut output2, 8, 8, 8 * 16, 32);
     let mut err = AcStatus::Ok;
     let s = unsafe { reptall_render_frame(&p, &inb, &mut outb, ptr::null_mut(), &mut err) };
     assert_eq!(s, AcStatus::Misaligned);
@@ -239,9 +240,11 @@ fn unsupported_depth_rejected() {
 #[test]
 fn invalid_params_reported_internal() {
     // The host validates ranges before calling (legacy PF_Err_BAD_CALLBACK_PARAM);
-    // the FFI maps core param failures to Internal.
-    let mut input = vec![1u8; 64];
-    let mut output = vec![0u8; 64];
+    // the FFI maps core param failures to Internal. Buffers must match the
+    // claimed geometry (row_bytes * height) or the alias check (which runs
+    // before dispatch) may reject adjacent allocations first.
+    let mut input = vec![1u8; 8 * 32];
+    let mut output = vec![0u8; 8 * 32];
     let mut p = default_params();
     p.copies = [0, 1, 1];
     let inb = buf(&mut input, 8, 8, 32, 8);
