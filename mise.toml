@@ -1,13 +1,26 @@
-# Auxiliary project-local tooling; AE SDK/build toolchain ownership is unchanged.
+# Project-local tooling. AE SDK/build toolchain ownership is unchanged.
+# macOS build/verify tasks live in scripts/ae-macos.sh (see tasks below).
 
 [tools]
-bun = "1.4.2"
-
-[tasks.skills-list]
-run = "bunx skills add rebuildup/project-init --list"
+bun = "1.4.5"
 
 [tasks.skills-bootstrap]
-run = "bunx skills add rebuildup/project-init --skill '*' --agent claude-code --agent codex -y"
+description = "Restore skill files from skills-lock.json"
+run = "bunx skills install"
 
 [tasks.skills-update]
+description = "Update skills to latest versions per skills-lock.json sources"
 run = "bunx skills update -p -y"
+
+# Stub until the Rust workspace lands (Issue #4/#6 add core/).
+# Once core/Cargo.toml exists, this task runs the same checks as
+# .github/workflows/core.yml (fmt, clippy -D warnings, test debug+release).
+[tasks."test:core"]
+description = "Run SDK-free Rust core tests (stub until core/ lands, Issue #4/#6)"
+run = """
+if [ -f core/Cargo.toml ]; then
+  cargo fmt --check && cargo clippy --workspace -- -D warnings && cargo test --workspace && cargo test --workspace --release
+else
+  echo "core/ not present yet; added by Issue #4/#6 (see docs/adr/0003-verification-plan.md)"
+fi
+"""
