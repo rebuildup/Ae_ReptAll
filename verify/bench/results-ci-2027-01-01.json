@@ -1,0 +1,155 @@
+{
+  "date": "2027-01-01",
+  "description": "criterion kernel bench on the QUIET CI bench job (final condition per cross-cutting ruling 2027-01-01): Rust render-core vs legacy C++ ref harness (verbatim kernel, cc -O2 -ffp-contract=off), same inputs, warmup 500ms, 10 samples",
+  "command": "gh workflow run core.yml --ref 4 (workflow_dispatch bench job) -> cd core && cargo bench -p render-bench",
+  "ci_run": "https://github.com/rebuildup/Ae_ReptAll/actions/runs/53097697525 (branch 4, head 3434209)",
+  "commit": "3434209",
+  "environment": {
+    "os": "ubuntu-latest (GitHub Actions)",
+    "rustc": "stable via dtolnay/rust-toolchain@stable (1.101.0)",
+    "note": "quiet single-tenant CI runner; tight confidence intervals; final condition for the improvement verdict per SUPERVISION 5.4 / cross-cutting ruling"
+  },
+  "measurement_notes": "criterion provides median/mean/stddev and a bootstrap confidence interval; p95 is not emitted by criterion, so the median CI (95%) is recorded instead. ref vs rust measured in the same process on the same runner.",
+  "scenarios": [
+    {
+      "scenario": "1080p_light",
+      "rust_core": {
+        "scenario": "1080p_light",
+        "implementation": "rust_core",
+        "median_sec": 0.06229002325,
+        "median_ci_sec": [
+          0.0617222175,
+          0.06321090055555555
+        ],
+        "mean_sec": 0.06247619482523809,
+        "std_dev_sec": 0.0007747639274352388,
+        "sample_size": 10
+      },
+      "ref_harness": {
+        "scenario": "1080p_light",
+        "implementation": "ref_harness",
+        "median_sec": 0.053778216809523806,
+        "median_ci_sec": [
+          0.053692179755555555,
+          0.05398207187037037
+        ],
+        "mean_sec": 0.053835337182089944,
+        "std_dev_sec": 0.00019594059727373966,
+        "sample_size": 10
+      },
+      "median_delta_vs_ref": 0.1583
+    },
+    {
+      "scenario": "1080p_heavy",
+      "rust_core": {
+        "scenario": "1080p_heavy",
+        "implementation": "rust_core",
+        "median_sec": 0.557492513,
+        "median_ci_sec": [
+          0.55705558,
+          0.55972083225
+        ],
+        "mean_sec": 0.5584157760499999,
+        "std_dev_sec": 0.001843473510099789,
+        "sample_size": 10
+      },
+      "ref_harness": {
+        "scenario": "1080p_heavy",
+        "implementation": "ref_harness",
+        "median_sec": 0.4956995165,
+        "median_ci_sec": [
+          0.495054452,
+          0.496074199
+        ],
+        "mean_sec": 0.49564983895,
+        "std_dev_sec": 0.0005675666812468163,
+        "sample_size": 10
+      },
+      "median_delta_vs_ref": 0.1247
+    },
+    {
+      "scenario": "4k_light",
+      "rust_core": {
+        "scenario": "4k_light",
+        "implementation": "rust_core",
+        "median_sec": 0.24842567196666668,
+        "median_ci_sec": [
+          0.245620073,
+          0.2585736515714286
+        ],
+        "mean_sec": 0.25147866930853174,
+        "std_dev_sec": 0.006870892299994,
+        "sample_size": 10
+      },
+      "ref_harness": {
+        "scenario": "4k_light",
+        "implementation": "ref_harness",
+        "median_sec": 0.21988648006666667,
+        "median_ci_sec": [
+          0.21712372557142856,
+          0.22669509866666665
+        ],
+        "mean_sec": 0.22134365145047616,
+        "std_dev_sec": 0.0047928097648926235,
+        "sample_size": 10
+      },
+      "median_delta_vs_ref": 0.1298
+    },
+    {
+      "scenario": "4k_heavy",
+      "rust_core": {
+        "scenario": "4k_heavy",
+        "implementation": "rust_core",
+        "median_sec": 2.344473114,
+        "median_ci_sec": [
+          2.337961238,
+          2.361888304
+        ],
+        "mean_sec": 2.3513678150999997,
+        "std_dev_sec": 0.019084841865566422,
+        "sample_size": 10
+      },
+      "ref_harness": {
+        "scenario": "4k_heavy",
+        "implementation": "ref_harness",
+        "median_sec": 2.07793446,
+        "median_ci_sec": [
+          2.07124588,
+          2.08835423
+        ],
+        "mean_sec": 2.0795724117,
+        "std_dev_sec": 0.010123563223816395,
+        "sample_size": 10
+      },
+      "median_delta_vs_ref": 0.1283
+    },
+    {
+      "scenario": "4k_offscreen",
+      "rust_core": {
+        "scenario": "4k_offscreen",
+        "implementation": "rust_core",
+        "median_sec": 0.9103403545,
+        "median_ci_sec": [
+          0.9095371255,
+          0.911118998
+        ],
+        "mean_sec": 0.9103606215,
+        "std_dev_sec": 0.0010169358533729594,
+        "sample_size": 10
+      },
+      "ref_harness": {
+        "scenario": "4k_offscreen",
+        "implementation": "ref_harness",
+        "median_sec": 0.959072388,
+        "median_ci_sec": [
+          0.9568267635,
+          0.9601749675
+        ],
+        "mean_sec": 0.9585998684,
+        "std_dev_sec": 0.0019848438017933804,
+        "sample_size": 10
+      },
+      "median_delta_vs_ref": -0.0508
+    }
+  ]
+}
