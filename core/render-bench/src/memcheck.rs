@@ -55,13 +55,57 @@ extern "C" {
     );
 }
 
-/// (name, width, height, copies, step) — mirrors benches/kernel.rs.
-const SCENARIOS: [(&str, usize, usize, i32, (f64, f64)); 5] = [
-    ("1080p_light", 1920, 1080, 1, (0.0, 0.0)),
-    ("1080p_heavy", 1920, 1080, 10, (37.0, 23.0)),
-    ("4k_light", 3840, 2160, 1, (0.0, 0.0)),
-    ("4k_heavy", 3840, 2160, 10, (37.0, 23.0)),
-    ("4k_offscreen", 3840, 2160, 10, (600.0, 300.0)),
+/// Bench scenario (mirrors benches/kernel.rs).
+struct Scenario {
+    name: &'static str,
+    width: usize,
+    height: usize,
+    copies: i32,
+    step_x: f64,
+    step_y: f64,
+}
+
+const SCENARIOS: [Scenario; 5] = [
+    Scenario {
+        name: "1080p_light",
+        width: 1920,
+        height: 1080,
+        copies: 1,
+        step_x: 0.0,
+        step_y: 0.0,
+    },
+    Scenario {
+        name: "1080p_heavy",
+        width: 1920,
+        height: 1080,
+        copies: 10,
+        step_x: 37.0,
+        step_y: 23.0,
+    },
+    Scenario {
+        name: "4k_light",
+        width: 3840,
+        height: 2160,
+        copies: 1,
+        step_x: 0.0,
+        step_y: 0.0,
+    },
+    Scenario {
+        name: "4k_heavy",
+        width: 3840,
+        height: 2160,
+        copies: 10,
+        step_x: 37.0,
+        step_y: 23.0,
+    },
+    Scenario {
+        name: "4k_offscreen",
+        width: 3840,
+        height: 2160,
+        copies: 10,
+        step_x: 600.0,
+        step_y: 300.0,
+    },
 ];
 
 fn main() {
@@ -70,7 +114,11 @@ fn main() {
         eprintln!(
             "usage: memcheck <scenario> <rust|ref> [iterations]  \
              (scenarios: {})",
-            SCENARIOS.iter().map(|s| s.0).collect::<Vec<_>>().join(", ")
+            SCENARIOS
+                .iter()
+                .map(|s| s.name)
+                .collect::<Vec<_>>()
+                .join(", ")
         );
         exit(64);
     }
@@ -78,10 +126,11 @@ fn main() {
     let implementation = &args[1];
     let iterations: usize = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(30);
 
-    let Some(&(_, width, height, copies, step)) = SCENARIOS.iter().find(|s| s.0 == scenario) else {
+    let Some(sc) = SCENARIOS.iter().find(|s| s.name == scenario) else {
         eprintln!("memcheck: unknown scenario {scenario}");
         exit(64);
     };
+    let (width, height, copies, step) = (sc.width, sc.height, sc.copies, (sc.step_x, sc.step_y));
 
     let px = render_core::pixel_size(8).unwrap();
     let row_bytes = width * px; // tight stride, same as the criterion bench
