@@ -7,13 +7,14 @@
 
 | パス | 役割 |
 | --- | --- |
-| `legacy/ReptAll.cpp` `.h` `ReptAll_Strings.*` | baseline `44af0d364647fd9ff64f0817b65021e12fb42e1e` からの一括snapshot（書き込み禁止属性・編集禁止）。ホスト層の差し替え後も旧カーネルの正本として保持 |
+| `legacy/ReptAll.cpp` `.h` `ReptAll_Strings.*` | baseline `44af0d364647fd9ff64f0817b65021e12fb42e1e` からの一括snapshot（**編集禁止**。作業treeでは読み取り専用属性を付けているが、gitは通常の許可bitしか保存しないため、clone後は属性なしで平易に書き換え可能。改変防止はこの「編集禁止」規約と `make check-golden` の再現性検査が担保）。ホスト層の差し替え後も旧カーネルの正本として保持 |
+| `legacy/ReptAllPiPL.r` `legacy/build/` | baseline の PiPL とビルド定義のsnapshot（独立レビュー Minor-4。内容は `legacy/build/README.md`） |
 | `ae_stub/` | AE SDKヘッダの最小stub（`AE_Effect.h`, `AE_GeneralPlug.h`, `AE_EffectCBSuites.h`, `AEGP_SuiteHandler.h`, `Param_Utils.h`, `String_Utils.h`, `AE_Macros.h`, `AE_EffectPixelFormat.h`, `AEConfig.h`, `entry.h`, `AE_EffectCB.h`, `AFEXX_ChannelDepthTpl.h`, `stub_config.h`） |
 | `ae_stub/stub_impl.cpp` | stub suite実装（後述の代替箇所） |
-| `harness_main.cpp` | harness本体（`legacy/ReptAll.cpp` を同一TUにinclude）。`--golden` / `--stability` / `--contract` |
-| `render_case.h` | ケース共通部（決定的パターン生成・旧Render()呼出ドライバ） |
+| `harness_main.cpp` | harness本体（`legacy/ReptAll.cpp` を同一TUにinclude）。`--golden` / `--stability` / `--order-sensitivity` / `--contract` |
+| `render_case.h` | ケース共通部（決定的パターン生成・旧Render()呼出ドライバ・opacity勾配用の直接駆動 `ref_render_case_direct`） |
 | `ref_api.cpp` | bench比較用C ABI（`reptall_ref_render_frame` / `reptall_ref_generate`）。`make lib` で `libreptall_ref.a` |
-| `Makefile` | `make` / `make golden` / `make stability` / `make contract` / `make lib` / `make check-golden` |
+| `Makefile` | `make` / `make golden` / `make stability` / `make order-sensitivity` / `make contract` / `make lib` / `make check-golden`（check-goldenはorder-sensitivity検査も含む） |
 
 ## suite呼び出しの代替箇所（記録・SUPERVISION §5.3）
 

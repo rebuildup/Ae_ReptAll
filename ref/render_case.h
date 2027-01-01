@@ -8,6 +8,7 @@
 
 #include <stdint.h>
 #include <string.h>
+#include <vector>
 
 #include "legacy/ReptAll.h"
 #include "ae_stub/stub_config.h"
@@ -17,7 +18,13 @@ extern "C" {
 #endif
 
 /* Parameters as consumed by the legacy kernel path (host-side unit conversion
- * already applied: slider -> int, float slider -> double). */
+ * already applied: slider -> int, float slider -> double).
+ * opacity_start/opacity_end: the legacy ExtractParameters hardcodes both to
+ * 100.0 (the ramp params were never registered in ParamsSetup), so the plain
+ * Render() path never sees a gradient. They are honored by the DIRECT path
+ * (ref_render_case_direct), which drives ComputeCopyTransforms +
+ * SortCopiesByDepth + RenderCopies with a hand-built ReptAllState — the only
+ * way to exercise the legacy opacity ramp (independent review, Major-2). */
 typedef struct RefParams {
 	int copies_x;
 	double step_x;
@@ -31,6 +38,8 @@ typedef struct RefParams {
 	double cam_pos[3];
 	double cam_fwd_raw[3]; /* raw forward vector; legacy negates mat[2][*] to get it */
 	double focal_length;
+	double opacity_start;
+	double opacity_end;
 } RefParams;
 
 /* Depth codes matching the render-core contract. */
@@ -209,6 +218,110 @@ static int ref_render_case(const RefParams *p, void *in_data, long in_rowbytes,
 	/* Render() is static inside the included legacy TU; this header is only
 	 * included in translation units that first include legacy/ReptAll.cpp. */
 	return Render(&in_data_s, &out_data_s, param_ptrs, &output);
+}
+
+/* Drive the legacy kernel PHASES directly (ComputeCopyTransforms +
+ * SortCopiesByDepth + RenderCopies) with a hand-built ReptAllState.
+ *
+ * The plain Render() path cannot exercise the per-copy opacity ramp:
+ * ExtractParameters hardcodes opacity_start/opacity_end to 100.0 (the ramp
+ * params were never registered in ParamsSetup), so a gradient is unreachable
+ * through AE parameters. This direct path is the only way to compare the
+ * legacy ramp against the Rust core for the 不透明度勾配 verification
+ * condition (Issue #4 / independent review Major-2). It mirrors Render()'s
+ * sequence for everything except ExtractParameters, which it replaces with
+ * the explicit state below (values copied from ExtractParameters' defaults,
+ * then overridden with the RefParams fields).
+ */
+static int ref_render_case_direct(const RefParams *p, void *in_data, long in_rowbytes,
+	void *out_data, long out_rowbytes, long width, long height, int depth)
+{
+	/* stub configuration — identical to ref_render_case */
+	reptall_stub_reset();
+	if (p->has_camera) {
+		g_stub_config.camera_layerH = (AEGP_LayerH)1;
+		for (int r = 0; r < 4; r++) {
+			for (int c = 0; c < 4; c++) {
+				g_stub_config.camera_matrix.mat[r][c] = (r == c) ? 1.0 : 0.0;
+			}
+		}
+		for (int i = 0; i < 3; i++) {
+			g_stub_config.camera_matrix.mat[3][i] = p->cam_pos[i];
+			g_stub_config.camera_matrix.mat[2][i] = -p->cam_fwd_raw[i];
+		}
+		g_stub_config.focal_length = p->focal_length;
+	} else {
+		g_stub_config.camera_layerH = NULL;
+	}
+	g_stub_config.pixel_format = (depth == REF_DEPTH_32) ? PF_PixelFormat_ARGB128
+		: (depth == REF_DEPTH_16) ? PF_PixelFormat_ARGB64
+		: PF_PixelFormat_ARGB32;
+
+	PF_EffectWorld in_world, out_world;
+	memset(&in_world, 0, sizeof(in_world));
+	memset(&out_world, 0, sizeof(out_world));
+	in_world.data = in_data;
+	in_world.rowbytes = in_rowbytes;
+	in_world.width = width;
+	in_world.height = height;
+	out_world.data = out_data;
+	out_world.rowbytes = out_rowbytes;
+	out_world.width = width;
+	out_world.height = height;
+	if (depth == REF_DEPTH_16) {
+		out_world.flags = PF_WORLD_FLAG_DEEP;
+	}
+
+	PF_InData in_data_s;
+	memset(&in_data_s, 0, sizeof(in_data_s));
+	in_data_s.effect_ref = (void *)1;
+	in_data_s.appl_id = 0x41754943; /* 'AuIC' — not Premiere */
+	in_data_s.current_time = 0;
+	in_data_s.time_scale = 1;
+	{
+		extern SPBasicSuite *reptall_stub_basic_suite(void);
+		in_data_s.pica_basicP = reptall_stub_basic_suite();
+	}
+
+	PF_OutData out_data_s;
+	memset(&out_data_s, 0, sizeof(out_data_s));
+
+	/* Hand-built state: ExtractParameters' defaults, then RefParams overrides.
+	 * (All of these fields exist in ReptAllState; see legacy/ReptAll.h.) */
+	ReptAllState state;
+	state.Clear();
+	state.copies[0] = p->copies_x;
+	state.copies[1] = 1;
+	state.copies[2] = 1;
+	state.step_position[0] = p->step_x;
+	state.step_position[1] = p->step_y;
+	state.step_position[2] = p->step_z;
+	state.step_rotation[0] = p->step_rot_x;
+	state.step_rotation[1] = p->step_rot_y;
+	state.step_rotation[2] = p->step_rot_z;
+	state.step_scale = p->step_scale;
+	state.opacity_start = p->opacity_start;
+	state.opacity_end = p->opacity_end;
+	/* camera_aware TRUE = ExtractParameters default; with no stub camera the
+	 * kernel takes the camera-less path (depth = position z). */
+
+	if (state.copies[0] < 1 || state.copies[0] > MAX_COPIES) {
+		return PF_Err_BAD_CALLBACK_PARAM;
+	}
+
+	std::vector<CopyTransform> transforms((size_t)state.copies[0]);
+	A_long transformCount = 0;
+	PF_Err err = ComputeCopyTransforms(&state, transforms.data(), &transformCount,
+		&in_data_s);
+	if (err) {
+		return err;
+	}
+
+	SortCopiesByDepth(transforms.data(), transformCount, state.camera_aware);
+
+	PF_LayerDef output = out_world;
+	return RenderCopies(&in_data_s, &out_data_s, &state, transforms.data(),
+		transformCount, &in_world, &output);
 }
 
 #ifdef __cplusplus

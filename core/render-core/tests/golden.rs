@@ -41,6 +41,18 @@ struct SpecParams {
     cam_pos: [f64; 3],
     cam_fwd_raw: [f64; 3],
     focal_length: f64,
+    /// Per-copy opacity ramp (percent). The legacy ExtractParameters
+    /// hardcodes 100/100 (ramp params were never registered in ParamsSetup),
+    /// so every Render()-driven case carries 100/100; the opacity_gradient
+    /// case drives the legacy phases directly and carries a real ramp.
+    #[serde(default = "default_opacity")]
+    opacity_start: f64,
+    #[serde(default = "default_opacity")]
+    opacity_end: f64,
+}
+
+fn default_opacity() -> f64 {
+    100.0
 }
 
 #[derive(Deserialize, Debug)]
@@ -62,6 +74,13 @@ struct ManifestEntry {
     depth: u8,
     sha256_input: String,
     sha256_expected: String,
+    /// Recorded MEASURED equivalence values (see manifest.json "equivalence":
+    /// measured by this test on the committing run). This test re-measures
+    /// on every run and asserts equality, so a stale or fabricated number
+    /// fails here (independent review, Minor-1).
+    max_abs_err: f64,
+    diff_pixels: u64,
+    nonfinite: u64,
 }
 
 #[derive(Deserialize, Debug)]
@@ -89,8 +108,8 @@ fn spec_to_core(s: &Spec) -> CoreParams {
         step_position: [p.step_x, p.step_y, p.step_z],
         step_rotation: [p.step_rot_x, p.step_rot_y, p.step_rot_z],
         step_scale: p.step_scale,
-        opacity_start: 100.0,
-        opacity_end: 100.0,
+        opacity_start: p.opacity_start,
+        opacity_end: p.opacity_end,
         camera: CameraInfo {
             has_camera: p.has_camera != 0,
             pos: p.cam_pos,
@@ -198,6 +217,19 @@ fn golden_equivalence_all_cases() {
                 "{} d{}: integer path must be byte-exact",
                 entry.case, entry.depth
             );
+            // Recorded manifest values must equal the fresh measurement
+            // (Minor-1: measured-provenance enforcement).
+            assert_eq!(
+                entry.max_abs_err, 0.0,
+                "{} d{}: recorded max_abs_err must match the byte-exact measurement",
+                entry.case, entry.depth
+            );
+            assert_eq!(
+                entry.diff_pixels, 0,
+                "{} d{}: recorded diff_pixels must match the byte-exact measurement",
+                entry.case, entry.depth
+            );
+            assert_eq!(entry.nonfinite, 0);
             summary.push(format!(
                 "{} d{}: byte-exact ({} bytes)",
                 entry.case,
@@ -247,6 +279,19 @@ fn golden_equivalence_all_cases() {
                 entry.case,
                 max_abs_err
             );
+            // Recorded manifest values must equal the fresh measurement
+            // (Minor-1: measured-provenance enforcement).
+            assert_eq!(
+                entry.max_abs_err as f32, max_abs_err,
+                "{} d32: recorded max_abs_err must match the measurement",
+                entry.case
+            );
+            assert_eq!(
+                entry.diff_pixels as usize, diff_pixels,
+                "{} d32: recorded diff_pixels must match the measurement",
+                entry.case
+            );
+            assert_eq!(entry.nonfinite as usize, nonfinite);
             summary.push(format!(
                 "{} d32: max_abs_err={max_abs_err:e} diff_pixels={diff_pixels} (tolerance 1e-6)",
                 entry.case
@@ -259,6 +304,31 @@ fn golden_equivalence_all_cases() {
     for s in &summary {
         eprintln!("  {s}");
     }
-    // All 8 scenarios x 3 depths must be present.
-    assert_eq!(checked, 24, "expected 8 cases x 3 depths");
+    // All scenarios x 3 depths must be present
+    // (8 original + depth_order pair + opacity_gradient = 11 cases).
+    assert_eq!(checked, 33, "expected 11 cases x 3 depths");
+}
+
+/// Detection power for a wrong depth sort order (independent review,
+/// Major-2): the depth_order_asc / depth_order_desc pair differs ONLY in the
+/// sort order (identical geometry: focal 0, camera at the origin looking
+/// along +/-X, copies 4, step (9,6) so the copies overlap). Their committed
+/// expected outputs must differ — otherwise the golden suite could not
+/// distinguish ascending from descending composition order in either
+/// implementation. (`make -C ref order-sensitivity` asserts the same at
+/// generation time.)
+#[test]
+fn golden_depth_order_pair_has_detection_power() {
+    let cases_dir = repo_root().join("verify/golden/cases");
+    for depth in [8u8, 16, 32] {
+        let asc =
+            fs::read(cases_dir.join(format!("depth_order_asc__d{depth}/expected.raw"))).unwrap();
+        let desc =
+            fs::read(cases_dir.join(format!("depth_order_desc__d{depth}/expected.raw"))).unwrap();
+        assert_ne!(
+            asc, desc,
+            "d{depth}: depth_order_asc/desc expected outputs are identical — the \
+             golden pair has no detection power for a wrong sort order"
+        );
+    }
 }

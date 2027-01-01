@@ -4,6 +4,17 @@
 プラグインバイナリを**別プロセスで**ロードし、同一入力・同一パラメータで
 描画して差分比較するドライバと失敗分類。SUPERVISION §5.5 / ADR-0003準拠。
 
+**aexlo は crates.io の `=0.4.0`（git tag v0.4.0 = `d2cb2cf`）にpin**
+（監督裁定 2027-01-01、7製品共通）。`Cargo.lock` をcommitしておりCIは
+`--locked` で実行する。0.4.0は破壊的変更あり（World Transform合成の
+AE 2026実機一致化・stub callbackの `PF_Err_INVALID_CALLBACK` 化）のため
+driverは0.4.0 APIで実装している（`examples/sdk_noise` と同じ
+`Host::get().load` → `set_render_size` → `set_input_layer` →
+`render_frame` → 出力読取 のパターン。16/32bppは
+`Layer::from_fn` + `Pixel::from_argb` の汎用経路を使用）。
+旧版と候補は同一aexlo版で比較するためhost差は混入しない。
+aexlo版を変更した場合は金比較ファイルを作り直すこと。
+
 ## 実行可否
 
 **本環境では NOT_RUN**。aexlo は win x64 / mac arm64 専用で、本環境は
@@ -59,7 +70,14 @@ aexloはプロセス内にグローバルhost状態を持つため、旧/新を�
   （Issue #4 仕様）。カメラなし / 移動するアクティブカメラの比較は
   実AE検証（ae-a8n）と、aexlo がカメラ表現をサポートした後の拡張で行う。
   現状のドライバは camera_aware の既定経路（カメラなし）を検証する。
-- ドライバは aexlo の公開API（Host::get / load / set_render_size /
-  set_input_layer / render_frame / write_output_rgba8 系）を使う想定で
-  書かれているが、**本環境で aexlo をビルド・実行していない**ため
-  未compile検証（token更新後のCIで最初の実行時に修正の可能性がある）。
+- **パラメータは各goldenケースの `spec.json`（manifest）から設定する**
+  （独立レビュー Minor-3）。`Copies X` は `ParamValue::Slider`、
+  `Step X/Y/Z`・`Step Rotate X/Y/Z`・`Step Scale` は `ParamValue::Float`。
+  既定paramsで描くとケース固有の幾何を検証できないため、manifest由来は
+  必須。カメラパラメータ（cam_pos/fwd/focal）はaexlo hostのカメラ表現が
+  対応するまで設定しない（下記の既定カメラ経路の制限と同じ理由）。
+- **compile検証はCI（ubuntu）の `cargo check --locked` で常時実施**
+  （core.yml。aexlo 0.4.0はlinuxでcheck可能、実行は不可）。
+  **実行は win/mac + SDK の verify.yml dispatch のみ**（NOT_RUN）。
+  実行時のみ発覚しうる問題（PiPL解釈・suite stub差）は最初の実行時に
+  修正の可能性がある。

@@ -152,37 +152,67 @@ struct CaseDef {
 	uint32_t seed;
 	int pad_in_extra, pad_out_extra;
 	int origin_in, origin_out;
+	/* direct=1: drive ComputeCopyTransforms/SortCopiesByDepth/RenderCopies
+	 * with a hand-built state (opacity ramp — see ref_render_case_direct). */
+	int direct;
 };
 
 const CaseDef kCases[] = {
 	/* single copy, defaults (単一) */
-	{"single_default", 61, 37, {1, 0, 0, 0, 0, 0, 0, 100.0, 0, {0, 0, 0}, {0, 0, 0}, 0.0},
-		0, 0x5eed01u, 16, 32, 16, 32},
+	{"single_default", 61, 37, {1, 0, 0, 0, 0, 0, 0, 100.0, 0, {0, 0, 0}, {0, 0, 0}, 0.0, 100.0, 100.0},
+		0, 0x5eed01u, 16, 32, 16, 32, 0},
 	/* many copies overlapping on the same depth (多数・同一深度) */
-	{"multi_overlap", 61, 37, {10, 37.0, 23.0, 0, 0, 0, 0, 100.0, 0, {0, 0, 0}, {0, 0, 0}, 0.0},
-		0, 0x5eed02u, 16, 32, 16, 32},
+	{"multi_overlap", 61, 37, {10, 37.0, 23.0, 0, 0, 0, 0, 100.0, 0, {0, 0, 0}, {0, 0, 0}, 0.0, 100.0, 100.0},
+		0, 0x5eed02u, 16, 32, 16, 32, 0},
 	/* per-copy Z rotation (回転) */
-	{"rotation", 61, 37, {3, 60.0, 10.0, 0, 0, 0, 30.0, 100.0, 0, {0, 0, 0}, {0, 0, 0}, 0.0},
-		0, 0x5eed03u, 16, 32, 16, 32},
+	{"rotation", 61, 37, {3, 60.0, 10.0, 0, 0, 0, 30.0, 100.0, 0, {0, 0, 0}, {0, 0, 0}, 0.0, 100.0, 100.0},
+		0, 0x5eed03u, 16, 32, 16, 32, 0},
 	/* compound scale-down per copy (縮小; step 50% -> pow(0.5, n) exact) */
-	{"scale_down", 61, 37, {4, 90.0, 0, 0, 0, 0, 0, 50.0, 0, {0, 0, 0}, {0, 0, 0}, 0.0},
-		0, 0x5eed04u, 16, 32, 16, 32},
+	{"scale_down", 61, 37, {4, 90.0, 0, 0, 0, 0, 0, 50.0, 0, {0, 0, 0}, {0, 0, 0}, 0.0, 100.0, 100.0},
+		0, 0x5eed04u, 16, 32, 16, 32, 0},
 	/* camera with perspective + depth reordering (前後交差: depth varies per
 	 * copy via the camera forward x component, so SortCopiesByDepth reverses
 	 * the copy order) */
 	{"camera_reorder", 61, 37,
-		{6, -45.0, 30.0, 0, 0, 0, 0, 100.0, 1, {120.0, 60.0, -400.0}, {0.6, 0.0, 0.8}, 350.0},
-		0, 0x5eed05u, 16, 32, 16, 32},
+		{6, -45.0, 30.0, 0, 0, 0, 0, 100.0, 1, {120.0, 60.0, -400.0}, {0.6, 0.0, 0.8}, 350.0, 100.0, 100.0},
+		0, 0x5eed05u, 16, 32, 16, 32, 0},
 	/* copies pushed off canvas (画面外) */
-	{"offscreen", 97, 53, {8, 160.0, 0, 0, 0, 0, 0, 100.0, 0, {0, 0, 0}, {0, 0, 0}, 0.0},
-		0, 0x5eed06u, 16, 32, 16, 32},
+	{"offscreen", 97, 53, {8, 160.0, 0, 0, 0, 0, 0, 100.0, 0, {0, 0, 0}, {0, 0, 0}, 0.0, 100.0, 100.0},
+		0, 0x5eed06u, 16, 32, 16, 32, 0},
 	/* mostly-transparent input (透過; counterexample for skip paths) */
-	{"sparse_alpha", 61, 37, {2, 50.0, 15.0, 0, 0, 0, 0, 100.0, 0, {0, 0, 0}, {0, 0, 0}, 0.0},
-		1, 0x5eed07u, 16, 32, 16, 32},
+	{"sparse_alpha", 61, 37, {2, 50.0, 15.0, 0, 0, 0, 0, 100.0, 0, {0, 0, 0}, {0, 0, 0}, 0.0, 100.0, 100.0},
+		1, 0x5eed07u, 16, 32, 16, 32, 0},
 	/* camera + offscreen combined counterexample */
 	{"camera_offscreen", 97, 53,
-		{6, -140.0, 40.0, 0, 0, 0, 0, 100.0, 1, {0.0, 0.0, -600.0}, {0.8, 0.6, 0.0}, 250.0},
-		0, 0x5eed08u, 16, 32, 16, 32},
+		{6, -140.0, 40.0, 0, 0, 0, 0, 100.0, 1, {0.0, 0.0, -600.0}, {0.8, 0.6, 0.0}, 250.0, 100.0, 100.0},
+		0, 0x5eed08u, 16, 32, 16, 32, 0},
+	/* depth-order sensitivity pair (independent review, Major-2): the
+	 * review-proven composition — copies 4, step (9,6), camera at the origin
+	 * looking along +X, focal 0 (no perspective, so geometry is identical
+	 * between the pair and ONLY the depth sort order differs).
+	 *   depth_order_asc:  fwd (+1,0,0) -> camera_depth = 9*i ascending,
+	 *                     sort keeps the index order.
+	 *   depth_order_desc: fwd (-1,0,0) -> camera_depth = -9*i, sort reverses
+	 *                     the copy order.
+	 * The copies overlap heavily (step 9,6 on a 61x37 canvas), so the two
+	 * outputs MUST differ — that difference is the detection power for a
+	 * wrong sort order (asserted by --order-sensitivity / make order-sensitivity). */
+	{"depth_order_asc", 61, 37,
+		{4, 9.0, 6.0, 0, 0, 0, 0, 100.0, 1, {0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, 0.0, 100.0, 100.0},
+		0, 0x5eed09u, 16, 32, 16, 32, 0},
+	{"depth_order_desc", 61, 37,
+		{4, 9.0, 6.0, 0, 0, 0, 0, 100.0, 1, {0.0, 0.0, 0.0}, {-1.0, 0.0, 0.0}, 0.0, 100.0, 100.0},
+		0, 0x5eed0au, 16, 32, 16, 32, 0},
+	/* per-copy opacity ramp, 不透明度勾配 (Issue #4 verification condition,
+	 * independent review Major-2): opacity 100 -> 30 across 4 overlapping
+	 * copies. The ramp is NOT reachable through Render() (ExtractParameters
+	 * hardcodes 100/100 — the ramp params were never registered), so this
+	 * case drives the legacy phases directly (direct=1,
+	 * ref_render_case_direct) and the Rust core honors the same
+	 * opacity_start/opacity_end from spec.json. */
+	{"opacity_gradient", 61, 37,
+		{4, 9.0, 6.0, 0, 0, 0, 0, 100.0, 0, {0, 0, 0}, {0, 0, 0}, 0.0, 100.0, 30.0},
+		0, 0x5eed0bu, 16, 32, 16, 32, 1},
 };
 
 const int kCaseCount = (int)(sizeof(kCases) / sizeof(kCases[0]));
@@ -230,14 +260,17 @@ std::string spec_json(const CaseDef &c, int depth, long in_rb, long out_rb,
 		"    \"has_camera\": %d,\n"
 		"    \"cam_pos\": [%.17g, %.17g, %.17g],\n"
 		"    \"cam_fwd_raw\": [%.17g, %.17g, %.17g],\n"
-		"    \"focal_length\": %.17g\n"
+		"    \"focal_length\": %.17g,\n"
+		"    \"opacity_start\": %.17g,\n"
+		"    \"opacity_end\": %.17g\n"
 		"  },\n"
 		"  \"pattern_id\": %d,\n"
 		"  \"seed\": %u,\n"
 		"  \"input_file\": \"input.raw\",\n"
 		"  \"expected_file\": \"expected.raw\",\n"
 		"  \"input_bytes\": %zu,\n"
-		"  \"expected_bytes\": %zu\n"
+		"  \"expected_bytes\": %zu,\n"
+		"  \"legacy_driven\": \"%s\"\n"
 		"}\n",
 		json_escape(c.name).c_str(), depth, c.width, c.height, in_rb, out_rb,
 		c.origin_in, c.origin_out,
@@ -247,7 +280,10 @@ std::string spec_json(const CaseDef &c, int depth, long in_rb, long out_rb,
 		c.p.cam_pos[0], c.p.cam_pos[1], c.p.cam_pos[2],
 		c.p.cam_fwd_raw[0], c.p.cam_fwd_raw[1], c.p.cam_fwd_raw[2],
 		c.p.focal_length,
-		c.pattern_id, c.seed, in_bytes, out_bytes);
+		c.p.opacity_start, c.p.opacity_end,
+		c.pattern_id, c.seed, in_bytes, out_bytes,
+		c.direct ? "direct (ComputeCopyTransforms/SortCopiesByDepth/RenderCopies)"
+			 : "render (Render)");
 	return std::string(b);
 }
 
@@ -300,8 +336,13 @@ CaseRender render_case_buffers(const CaseDef &c, int depth)
 	ref_prefill(&r.out_buf[0], r.out_bytes, c.seed ^ 0x5A5Au);
 	ref_generate_pattern(&r.in_buf[c.origin_in], r.in_rb, c.width, c.height,
 		depth, c.pattern_id, c.seed);
-	r.err = ref_render_case(&c.p, &r.in_buf[c.origin_in], r.in_rb,
-		&r.out_buf[c.origin_out], r.out_rb, c.width, c.height, depth);
+	if (c.direct) {
+		r.err = ref_render_case_direct(&c.p, &r.in_buf[c.origin_in], r.in_rb,
+			&r.out_buf[c.origin_out], r.out_rb, c.width, c.height, depth);
+	} else {
+		r.err = ref_render_case(&c.p, &r.in_buf[c.origin_in], r.in_rb,
+			&r.out_buf[c.origin_out], r.out_rb, c.width, c.height, depth);
+	}
 	return r;
 }
 
@@ -314,6 +355,17 @@ int run_golden(const std::string &outdir)
 	manifest += "{\n  \"baseline_sha\": \"44af0d364647fd9ff64f0817b65021e12fb42e1e\",\n";
 	manifest += "  \"generated_by\": \"ref harness (legacy ReptAll.cpp @44af0d3, g++ -O2 -std=c++17 -ffp-contract=off)\",\n";
 	manifest += "  \"command\": \"make -C ref golden\",\n";
+	/* Minor-1 (independent review): provenance for the per-case equivalence
+	 * fields. They are NOT produced by this C++ harness — they record the
+	 * Rust-core measurements from the golden test
+	 * (core/render-core/tests/golden.rs), which asserts its own measured
+	 * max_abs_err/diff_pixels/nonfinite equal these recorded values, so a
+	 * stale or fabricated number fails `cargo test`. */
+	manifest += "  \"equivalence\": {\n";
+	manifest += "    \"measured_by\": \"core/render-core/tests/golden.rs (cargo test --workspace --all-features)\",\n";
+	manifest += "    \"note\": \"Per-case max_abs_err/diff_pixels/nonfinite record the MEASURED Rust-core-vs-expected comparison from that golden test run. Measured values at the committing run: all 8/16bpp cases byte-exact; all 32bpp cases max_abs_err 0 (pre-defined tolerance 1e-6), diff_pixels 0, nonfinite 0. The golden test re-measures on every run and asserts equality with these recorded values.\",\n";
+	manifest += "    \"tolerance_32bpp\": 1e-06\n";
+	manifest += "  },\n";
 	manifest += "  \"cases\": [\n";
 	bool first = true;
 	int failures = 0;
@@ -385,6 +437,56 @@ int run_stability(const std::string &outdir)
 	return mismatches ? 4 : 0;
 }
 
+int run_order_sensitivity(void)
+{
+	/* Independent review Major-2: the depth_order_asc / depth_order_desc pair
+	 * differs ONLY in the depth sort order (identical geometry — focal 0 and
+	 * a camera at the origin looking along +/-X). If their outputs were
+	 * identical, the golden suite would have no detection power for a wrong
+	 * sort order in either implementation; this check asserts they differ,
+	 * so any order regression shows up as a golden diff. */
+	int failures = 0;
+	const CaseDef *asc = NULL, *desc = NULL;
+	for (int ci = 0; ci < kCaseCount; ci++) {
+		if (strcmp(kCases[ci].name, "depth_order_asc") == 0) asc = &kCases[ci];
+		if (strcmp(kCases[ci].name, "depth_order_desc") == 0) desc = &kCases[ci];
+	}
+	if (!asc || !desc) {
+		fprintf(stderr, "order-sensitivity: case pair missing from kCases\n");
+		return 5;
+	}
+	for (int di = 0; di < 3; di++) {
+		int depth = kDepths[di];
+		CaseRender a = render_case_buffers(*asc, depth);
+		CaseRender d = render_case_buffers(*desc, depth);
+		if (a.err != PF_Err_NONE || d.err != PF_Err_NONE) {
+			fprintf(stderr, "order-sensitivity: d%d render error (%ld/%ld)\n",
+				depth, (long)a.err, (long)d.err);
+			failures++;
+			continue;
+		}
+		size_t diff_bytes = 0;
+		size_t first_diff = (size_t)-1;
+		if (a.out_buf.size() == d.out_buf.size()) {
+			for (size_t i = 0; i < a.out_buf.size(); i++) {
+				if (a.out_buf[i] != d.out_buf[i]) {
+					diff_bytes++;
+					if (first_diff == (size_t)-1) first_diff = i;
+				}
+			}
+		} else {
+			diff_bytes = (size_t)-1;
+		}
+		bool differ = diff_bytes != 0;
+		printf("order-sensitivity: d%d asc-vs-desc %s (differing bytes: %zu%s)\n",
+			depth, differ ? "DIFFER (ok)" : "IDENTICAL (no detection power!)",
+			diff_bytes == (size_t)-1 ? 0 : diff_bytes,
+			diff_bytes == (size_t)-1 ? " (size mismatch)" : "");
+		if (!differ) failures++;
+	}
+	return failures ? 6 : 0;
+}
+
 int run_contract(const std::string &outfile)
 {
 	reptall_stub_reset();
@@ -452,7 +554,7 @@ int main(int argc, char **argv)
 {
 	if (argc < 2) {
 		fprintf(stderr,
-			"usage: %s --golden <outdir> | --stability <outdir> | --contract <file|->\n",
+			"usage: %s --golden <outdir> | --stability <outdir> | --order-sensitivity | --contract <file|->\n",
 			argv[0]);
 		return 64;
 	}
@@ -460,6 +562,7 @@ int main(int argc, char **argv)
 	std::string arg = argc > 2 ? argv[2] : "";
 	if (mode == "--golden") return run_golden(arg.empty() ? "../verify/golden" : arg);
 	if (mode == "--stability") return run_stability(arg.empty() ? "../verify/golden" : arg);
+	if (mode == "--order-sensitivity") return run_order_sensitivity();
 	if (mode == "--contract") return run_contract(arg.empty() ? "-" : arg);
 	fprintf(stderr, "unknown mode: %s\n", mode.c_str());
 	return 64;

@@ -31,6 +31,8 @@ struct RefParams {
     cam_pos: [f64; 3],
     cam_fwd_raw: [f64; 3],
     focal_length: f64,
+    opacity_start: f64,
+    opacity_end: f64,
 }
 
 extern "C" {
@@ -77,6 +79,8 @@ fn ref_params(copies: i32, step: (f64, f64)) -> RefParams {
         cam_pos: [0.0; 3],
         cam_fwd_raw: [0.0; 3],
         focal_length: 0.0,
+        opacity_start: 100.0,
+        opacity_end: 100.0,
     }
 }
 

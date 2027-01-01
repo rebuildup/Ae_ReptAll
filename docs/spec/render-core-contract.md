@@ -21,6 +21,15 @@
 | Global out_flags | `0x02000000` (`PF_OutFlag_DEEP_COLOR_AWARE`) | PiPL / `GlobalSetup` 一致 |
 | out_flags2 | 6 (`I_USE_3D_CAMERA \| I_USE_3D_LIGHTS`) | PiPL / `GlobalSetup` 一致 |
 
+**baseline との差分（独立レビュー Minor-4）**: baseline
+`44af0d3` の PiPL は Global OutFlags `0x06000000`（DEEP 0x02000000 |
+FLOAT 0x04000000 の宣言）だったのを、**base PR #2 が `0x02000000` に
+改変済み**（GlobalSetup の `out_data->out_flags` 実測と一致させ、AE適用時の
+global outflags mismatch を回避するため。32bpp float は本SDKでは
+out_flags2 側の扱い）。**baseline の契約値は `ref/legacy/ReptAllPiPL.r`
+（編集禁止snapshot）が正本**。ビルド定義の baseline snapshot は
+`ref/legacy/build/`（README参照）。
+
 ## 2. パラメータ契約（ParamsSetup 登録順）
 
 index 0 は暗黙の入力レイヤ。`out_data->num_params = REPTALL_NUM_PARAMS = 9`
@@ -73,6 +82,14 @@ ExtractParameters が読む index が実際の登録順と一致するように�
 | 8bpp | 論理4ch premultiplied u8×4 | 0..255 | kernel 8bit 経路 |
 | 16bpp | 論理4ch premultiplied u16×4 | 0..32768 (AE 0..32768) | kernel 16bit 経路（`PF_WORLD_IS_DEEP`） |
 | 32bpp | 論理4ch premultiplied f32×4 | 0.0..1.0 | kernel float 経路（`PF_GetPixelFormat == ARGB128`） |
+
+**PiPL out_flags との関係（独立レビュー Minor-4）**: baseline PiPL は
+`0x06000000`（FLOAT_COLOR_AWARE 0x04000000 も宣言）だったが、
+base PR #2 で PiPL を GlobalSetup 実測の `0x02000000`
+（DEEP_COLOR_AWARE のみ）に改変済み。32bpp 対応は
+`PF_GetPixelFormat` の実測経路（上表）で判定され、PiPL の
+FLOAT ビット宣言に依存しない。**baseline の PiPL 契約値は
+`ref/legacy/ReptAllPiPL.r` snapshot を参照**（§1の差分メモも参照）。
 
 ### チャネル順（ SUPERVISION 横断裁定 2027-01-01 準拠 ）
 
@@ -145,6 +162,16 @@ Misaligned/Aliased/Overflow/Panic/Internal）、`AcGeometry`、`AcBuffer`
 FillMatte相当はコア内clearに置換）、AEGPカメラ取得
 （`AEGP_ConvertEffectToCompTime` / `GetEffectCamera` / `GetLayerToWorldXform` /
 `GetLayerStreamValue(ZOOM)`）、パラメータ単位変換、コピー数検証、深度検出。
+
+- **AcquireCamera のエラー経路の差（独立レビュー Minor-6）**: 旧実装は
+  カメラ取得suiteの失敗を `ERR` で `ComputeCopyTransforms` → `Render()` へ
+  伝播しフレーム描画全体を失敗させていた。現行ホストの `AcquireCamera` は
+  suite失敗を関数内で受けて**カメラなし（`has_camera=0`）へフォールバック**
+  し、描画は続行する。これは「カメラが取れない=カメラなし投影で描画」
+  （AEのセッション外・レンダーキュー等で発生し得る）という挙動に寄せた
+  意図的な緩和である。エラーで描画を落とす旧挙動が要件である場合は
+  ホスト側で AcquireCamera の戻りにエラーを持たせる変更が別途必要
+  （実機挙動確認は ae-a8n の検証対象）。
 
 - **PF_ABORT**: 旧実装は行単位でabort確認していた。frame単位C ABIのため
   フレーム間のみになる（監督承認 2027-01-01 項3）。**トレードオフ**:

@@ -26,10 +26,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # 成果物 path は各ビルド step のコメントに明記
+          # （windows: $AE_PLUGIN_BUILD_DIR\ReptAll.aex, macos: build/Release/ReptAll.plugin）
           - os: windows-latest
-            plugin: Win/x64/Release/ReptAll.aex
           - os: macos-26
-            plugin: build/Release/ReptAll.plugin
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -43,35 +43,88 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
 
       - name: Download After Effects SDK
-        # SDK取得: private repo rebuildup/my-ae-sdk-storage release "sdk".
+        # SDK取得: private repo rebuildup/my-ae-sdk-storage release "sdk"。
         # token失効中はここで失敗する (= NOT_RUN、成功扱いにしない)。
+        # 展開先: AE_SDK/。以降の step は token 復旧後にこのまま実行できる
+        # 具体的手順（Minor-2: 独立レビュー指摘の具体化。配置は build.yml
+        # と同一: repo を SDK の Template/ にコピーするのは、vcxproj/xcodeproj
+        # の相対SDK参照 `..\..\..\Headers` がその配置で解決するため）。
         run: |
           curl -fL -o sdk.zip \
             -H "Authorization: Bearer ${{ secrets.AE_SDK_DOWNLOAD_TOKEN }}" \
             "https://api.github.com/repos/rebuildup/my-ae-sdk-storage/releases/assets/$( \
               curl -fsSL -H 'Accept: application/vnd.github+json' \
               https://api.github.com/repos/rebuildup/my-ae-sdk-storage/releases/tags/sdk \
-              | jq -r '.assets[] | select(.name | contains("${{ runner.os == 'Windows' && 'win' || 'mac' }}")) | .id' | head -1)"
+              | jq -r '.assets[] | select(.name | contains(\"${{ runner.os == 'Windows' && 'win' || 'mac' }}\")) | .id' | head -1)"
           mkdir -p AE_SDK && unzip -q sdk.zip -d AE_SDK
+          # build.yml と同じ探索: AE_Effect.h を含む Headers の2つ上 = SDK root。
+          H=$(find AE_SDK -type f -name AE_Effect.h | head -1)
+          SDK_ROOT=$(cd "$(dirname "$H")/../.." && pwd)
+          echo "SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+
+      - name: Arrange candidate and baseline trees into the SDK layout
+        run: |
+          set -e
+          git worktree add ../old ${{ env.OLD_SHA }}
+          NEW_DIR="$SDK_ROOT/Template/ReptAll"
+          OLD_DIR="$SDK_ROOT/Template/ReptAll_old"
+          mkdir -p "$NEW_DIR" "$OLD_DIR"
+          rsync -a --exclude .git --exclude .github ./ "$NEW_DIR/"
+          rsync -a --exclude .git --exclude .github ../old/ "$OLD_DIR/"
+          echo "NEW_DIR=$NEW_DIR" >> "$GITHUB_ENV"
+          echo "OLD_DIR=$OLD_DIR" >> "$GITHUB_ENV"
 
       - name: Build candidate plugin (Rust core + host)
+        # 候補: core を build してからホストをビルド。
+        # 成果物 path:
+        #   windows: $AE_PLUGIN_BUILD_DIR\ReptAll.aex
+        #   macos:   $NEW_DIR/build/Release/ReptAll.plugin
         run: |
-          cargo build --release
-          # platform-specific plugin build (same steps as build.yml)
-          # windows: msbuild Win/ReptAll.sln /p:Configuration=Release /p:Platform=x64
-          # macos: bash scripts/ae-macos.sh build-release
+          set -e
+          cd "$NEW_DIR/core" && cargo build --release -p render-ffi
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            export AE_PLUGIN_BUILD_DIR="${{ github.workspace }}/ae_plugin_output/new"
+            mkdir -p "$AE_PLUGIN_BUILD_DIR"
+            cd "$NEW_DIR/Win"
+            msbuild ReptAll.sln /p:Configuration=Release /p:Platform=x64 /t:Build /m /nologo
+          else
+            cd "$NEW_DIR"
+            mise run generate
+            AE_SDK_ROOT="$SDK_ROOT" bash scripts/ae-macos.sh build-release
+          fi
 
-      - name: Build old plugin (baseline SHA)
+      - name: Build old plugin (baseline SHA, no Rust core)
+        # 旧版 (44af0d3) は Rust core を持たないため cargo 不要。
+        # Windows: 同一 msbuild。macOS: baseline は旧 Mac/ReptAll.xcodeproj
+        # （project.yml なし）を旧SHAの build.yml 手順どおりビルドする。
+        # 成果物 path:
+        #   windows: $AE_PLUGIN_BUILD_DIR\ReptAll.aex
+        #   macos:   $OLD_DIR/build/Release/ReptAll.plugin
         run: |
-          git worktree add ../old ${{ env.OLD_SHA }}
-          # build the old binary the same way (without the Rust core: it predates it)
+          set -e
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            export AE_PLUGIN_BUILD_DIR="${{ github.workspace }}/ae_plugin_output/old"
+            mkdir -p "$AE_PLUGIN_BUILD_DIR"
+            cd "$OLD_DIR/Win"
+            msbuild ReptAll.sln /p:Configuration=Release /p:Platform=x64 /t:Build /m /nologo
+          else
+            cd "$OLD_DIR"
+            xcodebuild -project Mac/ReptAll.xcodeproj -configuration Release -target ReptAll build
+          fi
 
       - name: Run aexlo comparison
         run: |
-          cargo run --release --manifest-path verify/aexlo/driver/Cargo.toml -- \
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            OLD_BIN="${{ github.workspace }}/ae_plugin_output/old/ReptAll.aex"
+            NEW_BIN="${{ github.workspace }}/ae_plugin_output/new/ReptAll.aex"
+          else
+            OLD_BIN="$OLD_DIR/build/Release/ReptAll.plugin"
+            NEW_BIN="$NEW_DIR/build/Release/ReptAll.plugin"
+          fi
+          cargo run --release --locked --manifest-path verify/aexlo/driver/Cargo.toml -- \
             compare \
-            --old ../old/${{ matrix.plugin }} \
-            --new ${{ matrix.plugin }} \
+            --old "$OLD_BIN" \
+            --new "$NEW_BIN" \
             --golden verify/golden \
             --report verify-aexlo-report.json
 

@@ -16,3 +16,9 @@ cc = "1"
 [[bench]]
 name = "kernel"
 harness = false
+
+# Peak-memory measurement for the bench scenarios (Minor-5): renders one
+# scenario N times so /usr/bin/time -v captures the render-path peak RSS.
+[[bin]]
+name = "memcheck"
+path = "src/memcheck.rs"

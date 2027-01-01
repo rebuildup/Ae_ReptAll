@@ -19,12 +19,15 @@
     "has_camera": 0,
     "cam_pos": [0, 0, 0],
     "cam_fwd_raw": [0, 0, 0],
-    "focal_length": 0
+    "focal_length": 0,
+    "opacity_start": 100,
+    "opacity_end": 100
   },
   "pattern_id": 0,
   "seed": 6221059,
   "input_file": "input.raw",
   "expected_file": "expected.raw",
   "input_bytes": 36720,
-  "expected_bytes": 37328
+  "expected_bytes": 37328,
+  "legacy_driven": "render (Render)"
 }

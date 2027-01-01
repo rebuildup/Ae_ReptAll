@@ -8,10 +8,13 @@
 #   make            build the harness binary (reptall_harness)
 #   make golden     regenerate verify/golden/ (raw dumps + manifest.json)
 #   make stability  32bpp re-render variance check (must be identical)
+#   make order-sensitivity  depth_order_asc vs depth_order_desc outputs must
+#                   DIFFER (detection power for a wrong depth sort order)
 #   make contract   regenerate verify/contract/legacy_params.json
 #   make lib        build libreptall_ref.a (C ABI for the criterion bench)
 #   make check-golden regenerate golden into .tmp and compare with the
-#                   committed copy (CI determinism check)
+#                   committed copy (CI determinism check), then run the
+#                   order-sensitivity check
 #   make clean
 
 CXX ?= g++
@@ -51,6 +54,9 @@ golden: reptall_harness
 stability: reptall_harness
 	./reptall_harness --stability ../verify/golden
 
+order-sensitivity: reptall_harness
+	./reptall_harness --order-sensitivity
+
 contract: reptall_harness
 	./reptall_harness --contract ../verify/contract/legacy_params.json
 
@@ -60,8 +66,9 @@ check-golden: reptall_harness
 	./reptall_harness --golden .build/golden-check
 	diff -r ../verify/golden .build/golden-check
 	@echo "check-golden: committed golden reproduces byte-identically"
+	./reptall_harness --order-sensitivity
 
 clean:
 	rm -rf .build reptall_harness libreptall_ref.a
 
-.PHONY: all golden stability contract lib check-golden clean
+.PHONY: all golden stability order-sensitivity contract lib check-golden clean

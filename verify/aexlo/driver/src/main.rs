@@ -35,6 +35,7 @@ fn main() {
 
 /// Classification per ADR-0003 (verify/aexlo/README.md).
 #[derive(Debug)]
+#[allow(dead_code)] // message fields kept for stderr/debug output
 enum Outcome {
     Pass,
     Fail(String),
@@ -120,31 +121,112 @@ fn run_render_one(args: &[String]) -> i32 {
         let host = aexlo::Host::get();
         let mut instance = host.load(&plugin).map_err(|e| e.to_string())?;
         instance.set_render_size(width, height);
-        match depth {
-            8 => {
-                let layer = aexlo::Layer::<aexlo::Depth8>::from_rgba8(tight, width, height)
-                    .map_err(|e| e.to_string())?;
-                instance.set_input_layer(layer);
-            }
-            16 => {
-                let layer = aexlo::Layer::<aexlo::Depth16>::from_rgba16(tight, width, height)
-                    .map_err(|e| e.to_string())?;
-                instance.set_input_layer(layer);
-            }
-            _ => {
-                let layer = aexlo::Layer::<aexlo::Depth32>::from_rgba32(tight, width, height)
-                    .map_err(|e| e.to_string())?;
-                instance.set_input_layer(layer);
-            }
+
+        // Independent review, Minor-3: set the case's slider values from the
+        // golden spec (manifest), NOT the plugin defaults — rendering with
+        // default parameters would not exercise the per-case geometry the
+        // golden suite was built for (no detection power for step/rotation/
+        // scale regressions). Names are the registered UI names
+        // (ReptAll_Strings.cpp); index 0 is the implicit input layer, real
+        // parameters start at 1 (aexlo param_indices/set_param contract).
+        let params = &spec["params"];
+        let set = |instance: &mut aexlo::PluginInstance,
+                       name: &str,
+                       value: aexlo::ParamValue|
+         -> Result<(), String> {
+            let idx = instance
+                .param_indices(name)
+                .first()
+                .copied()
+                .ok_or_else(|| format!("parameter {name:?} not found"))?;
+            instance
+                .set_param(idx, value)
+                .map_err(|e| format!("set_param({name:?}): {e}"))
+        };
+        set(
+            &mut instance,
+            "Copies X",
+            aexlo::ParamValue::Slider(params["copies_x"].as_i64().unwrap_or(0) as i32),
+        )?;
+        for (name, key) in [
+            ("Step X", "step_x"),
+            ("Step Y", "step_y"),
+            ("Step Z", "step_z"),
+            ("Step Rotate X", "step_rot_x"),
+            ("Step Rotate Y", "step_rot_y"),
+            ("Step Rotate Z", "step_rot_z"),
+            ("Step Scale", "step_scale"),
+        ] {
+            let v = params[key].as_f64().unwrap_or(0.0);
+            set(&mut instance, name, aexlo::ParamValue::Float(v))?;
         }
-        instance.render_frame().map_err(|e| e.to_string())?;
-        let (w, h) = instance.output_size();
-        let mut pixels = vec![0u8; w as usize * h as usize * px];
-        match depth {
-            8 => instance.write_output_rgba8(&mut pixels).map_err(|e| e.to_string())?,
-            16 => instance.write_output_rgba16(&mut pixels).map_err(|e| e.to_string())?,
-            _ => instance.write_output_rgba32(&mut pixels).map_err(|e| e.to_string())?,
+
+        // aexlo 0.4.0 API (supervisor pin ruling 2027-01-01): Layer has a
+        // from_rgba8 convenience constructor only; the depth-generic path is
+        // Layer::from_fn + Pixel::from_argb. We build pixels explicitly in
+        // the NATIVE AFTER EFFECTS channel order [a, r, g, b] — the golden
+        // dumps are AE memory order and premultiplied, and aexlo's Pixel
+        // stores exactly the components handed to it, so no reordering or
+        // (un)premultiplication happens here.
+        let channel_size = px / 4;
+        let read_channel = |tight: &[u8], i: usize| -> u64 {
+            let b = &tight[i..i + channel_size];
+            match channel_size {
+                1 => b[0] as u64,
+                2 => u16::from_ne_bytes([b[0], b[1]]) as u64,
+                _ => f32::from_ne_bytes([b[0], b[1], b[2], b[3]]).to_bits() as u64,
+            }
+        };
+        let write_channel = |out: &mut Vec<u8>, v: u64| match channel_size {
+            1 => out.push(v as u8),
+            2 => out.extend_from_slice(&(v as u16).to_ne_bytes()),
+            _ => out.extend_from_slice(&f32::from_bits(v as u32).to_ne_bytes()),
+        };
+        macro_rules! run_depth {
+            ($d:ty, $conv_to:expr, $conv_from:expr) => {{
+                let layer = aexlo::Layer::<$d>::from_fn(width, height, |x, y| {
+                    let off = (y as usize * width as usize + x as usize) * px;
+                    aexlo::Pixel::from_argb([
+                        $conv_to(read_channel(&tight, off)),
+                        $conv_to(read_channel(&tight, off + channel_size)),
+                        $conv_to(read_channel(&tight, off + 2 * channel_size)),
+                        $conv_to(read_channel(&tight, off + 3 * channel_size)),
+                    ])
+                });
+                instance.set_input_layer(layer);
+                instance.render_frame().map_err(|e| e.to_string())?;
+                let layer = instance.read_output::<$d>().map_err(|e| e.to_string())?;
+                if layer.width() != width || layer.height() != height {
+                    return Err(format!(
+                        "output size {}x{} != input {}x{}",
+                        layer.width(),
+                        layer.height(),
+                        width,
+                        height
+                    ));
+                }
+                let mut pixels = Vec::with_capacity(width as usize * height as usize * px);
+                for p in layer.pixels() {
+                    for c in p.to_argb() {
+                        write_channel(&mut pixels, $conv_from(c));
+                    }
+                }
+                pixels
+            }};
         }
+        let pixels = match depth {
+            8 => run_depth!(aexlo::Depth8, |v: u64| v as u8, |v: u8| v as u64),
+            16 => run_depth!(
+                aexlo::Depth16,
+                |v: u64| v as u16,
+                |v: u16| v as u64
+            ),
+            _ => run_depth!(
+                aexlo::Depth32,
+                |v: u64| f32::from_bits(v as u32),
+                |v: f32| v.to_bits() as u64
+            ),
+        };
         Ok(pixels)
     })();
 

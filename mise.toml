@@ -21,7 +21,7 @@ run = "bunx skills update -p -y"
 description = "Run SDK-free Rust core tests + golden regeneration check (core/ from Issue #4)"
 run = """
 if [ -f core/Cargo.toml ]; then
-  cargo fmt --check && cargo clippy --workspace --all-features -- -D warnings && cargo test --workspace --all-features && cargo test --workspace --all-features --release && make -C ref check-golden
+  cargo fmt --check && cargo clippy --workspace --all-features -- -D warnings && cargo test --workspace --all-features && cargo test --workspace --all-features --release && make -C ref check-golden && cargo check --locked --manifest-path verify/aexlo/driver/Cargo.toml
 else
   echo "core/ not present yet; added by Issue #4 (see docs/adr/0003-verification-plan.md)"
 fi

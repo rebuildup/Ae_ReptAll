@@ -7,11 +7,18 @@ description = "Host-external old-vs-candidate render comparison driver using aex
 
 # aexlo loads real plugin binaries and emulates the AE host; it targets
 # Windows x64 and macOS arm64 only. This crate is NOT part of the core/
-# workspace (it must not gate SDK-free CI) and is not compiled in this
-# environment (NOT_RUN, see verify/aexlo/README.md).
+# workspace (it must not gate SDK-free CI). Pinned to the exact crates.io
+# release "=0.4.0" (git tag v0.4.0 = d2cb2cf) per the supervisor ruling of
+# 2027-01-01 (all 7 products pin the same version so old-vs-candidate runs
+# compare on an identical host; Cargo.lock is committed and CI runs with
+# --locked). aexlo 0.4.0 has breaking API changes vs 0.1/0.3 (AE 2026 world
+# transform composition, stub callbacks returning PF_Err_INVALID_CALLBACK).
+# The driver follows the official pattern from aexlo examples/sdk_noise
+# (Host::get().load -> set_render_size -> set_input_layer -> render_frame
+# -> write_output_rgba*). On Linux the crate `cargo check`s (compile
+# verification) but cannot run; running stays win/mac CI-only (NOT_RUN).
 [dependencies]
-aexlo = { git = "https://github.com/potistudio/aexlo" }
-serde = { version = "1", features = ["derive"] }
+aexlo = "=0.4.0"
 serde_json = "1"
 
 [[bin]]

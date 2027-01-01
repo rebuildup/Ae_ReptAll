@@ -410,7 +410,10 @@ DerivedData/
 
 # Issue #4: Rust workspace and ref harness build outputs
 /core/target/
+# universal (lipo) staticlib produced by the Mac preBuildScripts
+/core/build/
 /ref/.build/
 /ref/reptall_harness
 /ref/libreptall_ref.a
 /.tmp/
+verify/aexlo/driver/target/
