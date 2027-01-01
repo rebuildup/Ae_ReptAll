@@ -1,11 +1,14 @@
 # ADR-0005: 最適化対象・目標・実測（Issue #4）
 
-- Status: accepted（**改善は否定的に確定。主要負荷5条件中4条件で旧実装に
-  対し劣化（静穏CI実測）。最適化完了とは主張しない**）
+- Status: accepted（**Issue #6対応により更新。最終判定: 主要負荷4条件で
+  旧実装比 -16〜17%・画面外 -29%の改善を静穏CI bench run 53198904507で
+  確定。初期状態の劣化は解消済み**）
 - Date: 2027-01-01
-- Related: Issue #4, SUPERVISION §5.4, ADR-0004, docs/spec/render-core-contract.md
+- Related: Issue #4, Issue #6, SUPERVISION §5.4, ADR-0004, docs/spec/render-core-contract.md
 - 実測データ: `verify/bench/results-2027-01-01.json`（開発機・参考値）、
-  `verify/bench/results-ci-2027-01-01.json`（**静穏CI・最終条件**）
+  `verify/bench/results-ci-2027-01-01.json`（静穏CI・初期状態）、
+  `verify/bench/results-ci-53195339886-paired.json`（中間・未達）、
+  `verify/bench/results-ci-53198904507-paired.json`（**最終・達成**）
 
 ## 主要負荷（事前指定）
 
@@ -127,3 +130,98 @@ ubuntu-latest、単一テナント・静穏）を branch 4 head `3434209` で実
   契約変更として別判断が必要。
 - 並列化（コピー単位・行単位の並列描画）は契約上安全だが
   本PRでは未実施（実測判断を要する）。
+
+## 実測（2027-01-01、静穏CI bench 第3〜5回 — Issue #6 性能是正PR、branch 6）
+
+Issue #6（性能是正）のPR #8で、paired（インターリーブ）benchを追加した上で
+最適化を反復した。判定指標は**ラン内paired比（t_rust/t_refのペア中央値）**
+（run間ドリフトを相殺するため。`core/render-bench/benches/paired.rs`）。
+
+### 第3回（run 53173338694、head e3474e3）— 未達
+
+criterionブロック計測（同run内同時測定・一貫）で主要4条件すべて劣化:
+
+| scenario | rust | ref | 比 |
+| --- | --- | --- | --- |
+| 1080p_heavy | 408.3ms | 358.2ms | 1.140 |
+| 1080p_light | 45.5ms | 38.3ms | 1.188 |
+| 4k_heavy | 1711.7ms | 1462.3ms | 1.171 |
+| 4k_light | 182.6ms | 153.1ms | 1.193 |
+| 4k_offscreen | — | — | 0.992（同等） |
+
+ピークメモリは両実装ほぼ同一（追加割当なし）。
+
+### 支配要因の再特定（開発機、cachegrindによる決定論的Ir計測）
+
+時間計測に代わり命令数（Ir）・分岐ミス予測（Bcm）を主指標に分析した結果:
+
+- **8bpp境界検査除去（前節の施策4）は支配要因ではなかった**
+  （独立レビューの指摘どおり）。むしろ逆効果だった: base(cfd8396)に
+  paired benchをバックポートして同一機で比較すると、`get_unchecked` の
+  スライス化経由アクセスは Ir を減らす（629M→540M/1080p_light）のに
+  **実時間を悪化させた**（paired比 base 1.086 → head 1.24）。
+- ref（GCC -O2）も完全スカラー（packedベクトル命令ゼロ）であり、
+  rust/refのIr/画素はほぼ同等（light: 540M vs 545M）。実時間差は
+  命令数ではなくミクロアーキ（1画素あたりの依存チェーン長）に由来。
+- 具体要因:
+  1. **rowbytesオーバーフローガードの `i64::MAX / row_bytes` 除算が
+     画素ごとに残存**（LLVMはLICMできず; refはGCCが構造上除外できて
+     いないので同額だが、ループ不変として除外すればrust側の純減）。
+  2. **`f64 as i64` の飽和キャスト**（NaN/範囲外ハンドリングの
+     ucomisd+cmov連鎖がアドレス生成の依存パス上に乗る）。refの
+     `(A_long)` キャストは素のcvttsd2si。
+  3. スライス経由のget_uncheckedアクセスがLLVMのコード生成を
+     悪化させる（レビュー仮説どおり。素のu32ロード+チャネル分解に
+     置換して解消）。
+
+### 施策（いずれも出力同一性を確認済み・golden 33ケース byte-exact維持）
+
+1. **rowbytesガードの巻き上げ**（`Option<i64>` として1フレームに1回計算。
+   同一値・同一比較なので出力不変）。
+2. **NaN排除形レンジガード + `to_int_unchecked`**: `!(x >= 0.0 && ...)` 形は
+   NaN座標も排除する。NaN座標の従来Rust出力は飽和キャスト経由で
+   全チャネル0であり、早期returnのゼロ画素と厳密同一（コメントに証明記載）。
+   ガード後は範囲内が証明されるため変換は素のcvttsd2siに落ちる。
+3. **サンプラ/コンポジット全深度をピクセル粒ロード/ストアへ**
+   （1画素 = 1回の非整列u32/u16×4/f32×4ロード。旧C++の `row0[x0]`
+   構造体読みと同じメモリアクセス形状）。
+4. **on-gridサンプリング高速経路**: fx == fy == 0.0（整数ステップ・
+   回転なし・100%など）では4近傍が同一画素・w00以外の重みが厳密に0.0、
+   w00が厳密に1.0なので重み付き和はf64で厳密にp00。16乗算+12加算を
+   スキップしても出力は1bitも変わらない。off-gridサンプル（回転・
+   スケール等）は通常のbilinear経路。**frozenなrefカーネルには
+   構造的に不可能な勝ち筋**。
+5. **ImageView不変条件のsoundness強化**（レビューMajor対応）:
+   constructorはtrustedのままdebug_assert付き、安全入口 `render()` が
+   幾何を検証（新 `RenderError::InvalidBuffer`）。検証はcold・分離した
+   関数に置く（インライン形はホットループのコードレイアウトを乱し
+   実時間約6%悪化することを確認済み）。
+6. MSRV（`as_chunks_mut::<4>()` → 1.88）をworkspace `rust-version` に明記。
+
+### 第4回（run 53195339886、head 6699a80）— 中間・未達
+
+施策1-3+5+6のみ: paired比 1.091 / 1.054 / 1.095 / 1.059 / 0.909
+（第3回比で大幅改善も主要4条件は未達）。
+生データ: `verify/bench/results-ci-53195339886-paired.json`。
+
+### 第5回（run 53198904507、head 968b7c9）— **達成**
+
+施策4追加後の最終値（criterionブロック計測とpaired比が一致）:
+
+| scenario | paired比（判定指標） | criterion比 | 判定 |
+| --- | --- | --- | --- |
+| 1080p_light | **0.834** | 0.835 | 改善（rust 16.6%速い） |
+| 1080p_heavy | **0.831** | 0.831 | 改善（rust 16.9%速い） |
+| 4k_light | **0.836** | 0.839 | 改善（rust 16.4%速い） |
+| 4k_heavy | **0.837** | 0.838 | 改善（rust 16.3%速い） |
+| 4k_offscreen | **0.710** | 0.709 | 改善（rust 29.0%速い） |
+
+ピークメモリ: rust/ref実質同一（20320/20352KB@1080p_light 等）。
+生データ: `verify/bench/results-ci-53198904507-paired.json`。
+
+## 最終判定（Issue #6）
+
+**主要負荷4条件すべてで旧実装比 -16〜17%、画面外 -29%の改善を静穏CI
+bench（run 53198904507、branch 6 head 968b7c9）で確定。Issue #6の
+劣化（+4.9〜15.8%）は解消された。** 開発機の実時間（比0.65〜0.77）は
+参考値。Ir（決定論的）でも rust < ref を確認済み。

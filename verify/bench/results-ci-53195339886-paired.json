@@ -1,0 +1,55 @@
+{
+  "date": "2027-01-01",
+  "description": "paired bench, interim optimization commit 6699a80 (perf: hoist rowbytes guard, pixel-granular 8bpp access, and cast-truncation fast path)",
+  "command": "gh workflow run core.yml -R rebuildup/Ae_ReptAll --ref 6 (workflow_dispatch bench job) -> cargo bench -p render-bench --bench paired",
+  "ci_run": "https://github.com/rebuildup/Ae_ReptAll/actions/runs/53195339886 (branch 6, head 6699a80)",
+  "commit": "6699a80",
+  "environment": {
+    "os": "ubuntu-latest (GitHub Actions)",
+    "rustc": "stable via dtolnay/rust-toolchain@stable (1.101.0)",
+    "note": "quiet single-tenant CI runner; interleaved paired sampling (rust sample immediately followed by ref sample); verdict metric is the median over pairs of t_rust/t_ref, which cancels runner drift"
+  },
+  "notes": "INTERIM (not final): after the rowbytes-guard hoist + pixel-granular access + cast fast path (6699a80). Major loads still 1.05-1.10 (unmet); superseded by run 53198904507.",
+  "cases": [
+    {
+      "id": "1080p_light",
+      "rust_median_ms": 69.087516,
+      "rust_min_ms": 68.749212,
+      "ref_median_ms": 63.114736,
+      "ref_min_ms": 62.947814,
+      "paired_ratio_median": 1.091336
+    },
+    {
+      "id": "1080p_heavy",
+      "rust_median_ms": 626.299556,
+      "rust_min_ms": 624.713343,
+      "ref_median_ms": 594.33267,
+      "ref_min_ms": 593.625477,
+      "paired_ratio_median": 1.053881
+    },
+    {
+      "id": "4k_light",
+      "rust_median_ms": 276.526834,
+      "rust_min_ms": 275.363392,
+      "ref_median_ms": 252.218039,
+      "ref_min_ms": 251.821756,
+      "paired_ratio_median": 1.094995
+    },
+    {
+      "id": "4k_heavy",
+      "rust_median_ms": 2625.392184,
+      "rust_min_ms": 2621.513239,
+      "ref_median_ms": 2479.687202,
+      "ref_min_ms": 2476.362907,
+      "paired_ratio_median": 1.058517
+    },
+    {
+      "id": "4k_offscreen",
+      "rust_median_ms": 1024.175192,
+      "rust_min_ms": 1022.136898,
+      "ref_median_ms": 1126.921376,
+      "ref_min_ms": 1125.50869,
+      "paired_ratio_median": 0.90896
+    }
+  ]
+}

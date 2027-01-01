@@ -1,0 +1,55 @@
+{
+  "date": "2027-01-01",
+  "description": "paired bench, final optimization commit 968b7c9 (perf: output-identical on-grid sampling fast path)",
+  "command": "gh workflow run core.yml -R rebuildup/Ae_ReptAll --ref 6 (workflow_dispatch bench job) -> cargo bench -p render-bench --bench paired",
+  "ci_run": "https://github.com/rebuildup/Ae_ReptAll/actions/runs/53198904507 (branch 6, head 968b7c9)",
+  "commit": "968b7c9",
+  "environment": {
+    "os": "ubuntu-latest (GitHub Actions)",
+    "rustc": "stable via dtolnay/rust-toolchain@stable (1.101.0)",
+    "note": "quiet single-tenant CI runner; interleaved paired sampling (rust sample immediately followed by ref sample); verdict metric is the median over pairs of t_rust/t_ref, which cancels runner drift"
+  },
+  "notes": "FINAL verdict: all five cases rust/ref < 1.0; major loads 0.83-0.84 (rust 16-17% faster), offscreen 0.71. Improvement target (paired < 1.0 on major loads) MET.",
+  "cases": [
+    {
+      "id": "1080p_light",
+      "rust_median_ms": 40.52808,
+      "rust_min_ms": 40.388551,
+      "ref_median_ms": 48.55018,
+      "ref_min_ms": 48.410784,
+      "paired_ratio_median": 0.834288
+    },
+    {
+      "id": "1080p_heavy",
+      "rust_median_ms": 369.03611,
+      "rust_min_ms": 366.346073,
+      "ref_median_ms": 443.9753,
+      "ref_min_ms": 441.015229,
+      "paired_ratio_median": 0.831058
+    },
+    {
+      "id": "4k_light",
+      "rust_median_ms": 163.67423,
+      "rust_min_ms": 162.993693,
+      "ref_median_ms": 195.668681,
+      "ref_min_ms": 195.086185,
+      "paired_ratio_median": 0.836353
+    },
+    {
+      "id": "4k_heavy",
+      "rust_median_ms": 1550.285273,
+      "rust_min_ms": 1539.328696,
+      "ref_median_ms": 1851.799436,
+      "ref_min_ms": 1843.922169,
+      "paired_ratio_median": 0.836993
+    },
+    {
+      "id": "4k_offscreen",
+      "rust_median_ms": 601.370088,
+      "rust_min_ms": 599.656444,
+      "ref_median_ms": 846.117788,
+      "ref_min_ms": 844.829779,
+      "paired_ratio_median": 0.710411
+    }
+  ]
+}
