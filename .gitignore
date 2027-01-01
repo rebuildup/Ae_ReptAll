@@ -407,3 +407,10 @@ DerivedData/
 /ReptAll.xcodeproj/
 /build/
 /.env.local
+
+# Issue #4: Rust workspace and ref harness build outputs
+/core/target/
+/ref/.build/
+/ref/reptall_harness
+/ref/libreptall_ref.a
+/.tmp/

@@ -1,0 +1,30 @@
+{
+  "case": "camera_reorder",
+  "depth": 8,
+  "width": 61,
+  "height": 37,
+  "in_row_bytes": 260,
+  "out_row_bytes": 276,
+  "in_origin": 16,
+  "out_origin": 32,
+  "params": {
+    "copies_x": 6,
+    "step_x": -45,
+    "step_y": 30,
+    "step_z": 0,
+    "step_rot_x": 0,
+    "step_rot_y": 0,
+    "step_rot_z": 0,
+    "step_scale": 100,
+    "has_camera": 1,
+    "cam_pos": [120, 60, -400],
+    "cam_fwd_raw": [0.59999999999999998, 0, 0.80000000000000004],
+    "focal_length": 350
+  },
+  "pattern_id": 0,
+  "seed": 6221061,
+  "input_file": "input.raw",
+  "expected_file": "expected.raw",
+  "input_bytes": 9636,
+  "expected_bytes": 10244
+}
