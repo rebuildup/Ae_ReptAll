@@ -3,6 +3,7 @@
 
 [tools]
 bun = "1.4.5"
+xcodegen = "2.46.0"
 
 [tasks.skills-bootstrap]
 description = "Restore skill files from skills-lock.json"
@@ -24,3 +25,52 @@ else
   echo "core/ not present yet; added by Issue #4/#6 (see docs/adr/0003-verification-plan.md)"
 fi
 """
+
+[env]
+AE_PLUGIN_NAME = "ReptAll"
+AE_PLUGIN_KIND = "effect"
+
+# macOS build/verify driver (from PR #3, aligned with SDK 25.6).
+# Requires a macOS host with the AE SDK; NOT_RUN in the Linux work environment.
+[tasks."sdk-path"]
+description = "Print the resolved Adobe After Effects SDK path"
+run = "bash scripts/ae-macos.sh sdk-path"
+
+[tasks.info]
+description = "Print the plug-in identity declared in the PiPL (name, match name, entry point)"
+run = "bash scripts/ae-macos.sh info"
+
+[tasks.generate]
+description = "Regenerate the Xcode project from project.yml"
+run = "bash scripts/ae-macos.sh generate"
+
+[tasks.build]
+run = "bash scripts/ae-macos.sh build Debug"
+
+[tasks."build-release"]
+run = "bash scripts/ae-macos.sh build Release"
+
+[tasks.verify]
+run = "bash scripts/ae-macos.sh verify Debug"
+
+[tasks."verify-release"]
+run = "bash scripts/ae-macos.sh verify Release"
+
+[tasks.install]
+run = "bash scripts/ae-macos.sh install Debug"
+
+[tasks."install-release"]
+run = "bash scripts/ae-macos.sh install Release"
+
+[tasks.uninstall]
+run = "bash scripts/ae-macos.sh uninstall"
+
+[tasks."ae-reveal"]
+run = "bash scripts/ae-macos.sh reveal"
+
+[tasks.clean]
+run = "bash scripts/ae-macos.sh clean"
+
+[tasks.check]
+description = "Build and verify locally without installing in After Effects"
+run = ["bash scripts/ae-macos.sh build Debug", "bash scripts/ae-macos.sh verify Debug"]

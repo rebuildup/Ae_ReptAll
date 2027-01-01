@@ -403,3 +403,7 @@ DerivedData/
 /.claude/skills/system-quality
 /.claude/skills/writing-discipline
 # skills:end
+# XcodeGen generated files and local SDK path
+/ReptAll.xcodeproj/
+/build/
+/.env.local
