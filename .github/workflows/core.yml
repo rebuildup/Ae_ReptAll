@@ -52,14 +52,87 @@ jobs:
       - name: Clippy
         if: steps.workspace.outputs.present == 'true'
         working-directory: core
-        run: cargo clippy --workspace -- -D warnings
+        # --all-features enables the test-only panic-injection feature so the
+        # catch_unwind boundary test runs in CI (never enabled in release
+        # staticlib builds for the host).
+        run: cargo clippy --workspace --all-features -- -D warnings
 
       - name: Test (debug)
         if: steps.workspace.outputs.present == 'true'
         working-directory: core
-        run: cargo test --workspace
+        run: cargo test --workspace --all-features
 
       - name: Test (release)
         if: steps.workspace.outputs.present == 'true'
         working-directory: core
-        run: cargo test --workspace --release
+        run: cargo test --workspace --all-features --release
+
+      # Golden regeneration determinism check (SUPERVISION 5.3): rebuild the
+      # reference harness and verify the committed verify/golden fixtures
+      # reproduce byte-identically. Requires g++/make (preinstalled on
+      # ubuntu-latest). check-golden also runs the depth-order detection
+      # power check (independent review, Major-2): depth_order_asc vs
+      # depth_order_desc outputs must DIFFER.
+      - name: Golden regeneration check
+        if: steps.workspace.outputs.present == 'true'
+        run: make -C ref check-golden
+
+      # aexlo driver compile verification (supervisor pin ruling 2027-01-01):
+      # the driver pins aexlo "=0.4.0" (Cargo.lock committed) and aexlo 0.4.0
+      # cargo-checks on a linux host, so the driver is compile-verified on
+      # every push here. RUNNING it stays win/mac + SDK only (verify.yml,
+      # NOT_RUN until the SDK token is renewed).
+      - name: aexlo driver cargo check (compile verification)
+        if: steps.workspace.outputs.present == 'true'
+        run: cargo check --locked --manifest-path verify/aexlo/driver/Cargo.toml
+
+  # Quiet-environment bench (SUPERVISION 5.4 / cross-cutting ruling 2027-01-01):
+  # the dev machine is multi-tenant and noisy, so proof of improvement on the
+  # major loads is finalized by re-running this job and comparing the archived
+  # verify/bench/results-*.json. Until then the recorded verdict stays
+  # "improvement unproven" and no optimization completion is claimed.
+  bench:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core
+      - name: Run criterion benches (Rust core vs ref harness)
+        working-directory: core
+        run: cargo bench -p render-bench
+      # Peak memory per scenario/implementation (independent review, Minor-5;
+      # SUPERVISION 5.4): each pair runs in its own process under
+      # /usr/bin/time -v and the maximum resident set size is recorded to a
+      # JSON artifact alongside the criterion report.
+      - name: Measure peak memory per scenario
+        working-directory: core
+        run: |
+          cargo build --release -p render-bench --bin memcheck
+          MEM_JSON="$GITHUB_WORKSPACE/bench-memory.json"
+          echo "{" > "$MEM_JSON"
+          first=1
+          for scenario in 1080p_light 1080p_heavy 4k_light 4k_heavy 4k_offscreen; do
+            for impl in rust ref; do
+              /usr/bin/time -v ./target/release/memcheck "$scenario" "$impl" 30 2> .tmp-mem.log || exit 1
+              kb=$(grep -oP 'Maximum resident set size \(kbytes\): \K[0-9]+' .tmp-mem.log)
+              rm -f .tmp-mem.log
+              if [ "$first" = 1 ]; then first=0; else echo "," >> "$MEM_JSON"; fi
+              printf '  "%s/%s": {"peak_rss_kbytes": %s}' "$scenario" "$impl" "$kb" >> "$MEM_JSON"
+            done
+          done
+          echo "" >> "$MEM_JSON"
+          echo "}" >> "$MEM_JSON"
+          cat "$MEM_JSON"
+      - name: Upload criterion report
+        uses: actions/upload-artifact@v4
+        with:
+          name: criterion-report
+          path: core/target/criterion/
+      - name: Upload peak-memory report
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-memory
+          path: bench-memory.json

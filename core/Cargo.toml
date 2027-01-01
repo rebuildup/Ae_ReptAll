@@ -1,0 +1,13 @@
+[workspace]
+resolver = "2"
+members = ["render-core", "render-ffi", "render-bench"]
+
+[workspace.package]
+version = "1.1.0"
+edition = "2021"
+license = "Proprietary"
+
+[profile.release]
+# Deterministic floating point: never let codegen contract FP operations.
+# (rustc defaults to fp-contract=off; keep optimizations explicit.)
+opt-level = 3

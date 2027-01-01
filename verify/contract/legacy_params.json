@@ -1,0 +1,23 @@
+{
+  "source": "legacy ReptAll.cpp @44af0d364647fd9ff64f0817b65021e12fb42e1e",
+  "register_name": "ReptAll",
+  "match_name": "361do ReptAll",
+  "category": "361do_plugins",
+  "entry_point": "EffectMain",
+  "support_url": "https://github.com/rebuildup/Ae_ReptAll",
+  "version": 69633,
+  "out_flags": 33554432,
+  "out_flags2": 6,
+  "num_params_reported": 24,
+  "num_params_registered": 8,
+  "params": [
+    {"index": 1, "name": "Copies X", "kind": "slider", "arg1": 1, "arg2": 10, "arg3": 1, "arg4": 10, "default": 3, "precision": 0, "slider_flags": 0, "display_flags": 0, "extra_flags": 0, "disk_id": 1},
+    {"index": 2, "name": "Step X", "kind": "float_slider", "arg1": -500, "arg2": 500, "arg3": -500, "arg4": 500, "default": 0, "precision": 1, "slider_flags": 0, "display_flags": 0, "extra_flags": 0, "disk_id": 4},
+    {"index": 3, "name": "Step Y", "kind": "float_slider", "arg1": -500, "arg2": 500, "arg3": -500, "arg4": 500, "default": 0, "precision": 1, "slider_flags": 0, "display_flags": 0, "extra_flags": 0, "disk_id": 5},
+    {"index": 4, "name": "Step Z", "kind": "float_slider", "arg1": -500, "arg2": 500, "arg3": -500, "arg4": 500, "default": 0, "precision": 1, "slider_flags": 0, "display_flags": 0, "extra_flags": 0, "disk_id": 6},
+    {"index": 5, "name": "Step Rotate X", "kind": "float_slider", "arg1": -360, "arg2": 360, "arg3": -360, "arg4": 360, "default": 0, "precision": 1, "slider_flags": 0, "display_flags": 0, "extra_flags": 0, "disk_id": 7},
+    {"index": 6, "name": "Step Rotate Y", "kind": "float_slider", "arg1": -360, "arg2": 360, "arg3": -360, "arg4": 360, "default": 0, "precision": 1, "slider_flags": 0, "display_flags": 0, "extra_flags": 0, "disk_id": 8},
+    {"index": 7, "name": "Step Rotate Z", "kind": "float_slider", "arg1": -360, "arg2": 360, "arg3": -360, "arg4": 360, "default": 0, "precision": 1, "slider_flags": 0, "display_flags": 0, "extra_flags": 0, "disk_id": 9},
+    {"index": 8, "name": "Step Scale", "kind": "float_slider", "arg1": 10, "arg2": 200, "arg3": 10, "arg4": 200, "default": 100, "precision": 1, "slider_flags": 0, "display_flags": 1, "extra_flags": 0, "disk_id": 10}
+  ]
+}

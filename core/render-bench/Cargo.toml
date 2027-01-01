@@ -1,0 +1,24 @@
+[package]
+name = "render-bench"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Criterion bench: Rust render-core vs the legacy C++ ref harness (SUPERVISION 5.4)"
+publish = false
+
+[dependencies]
+render-core = { path = "../render-core" }
+criterion = "0.5"
+
+[build-dependencies]
+cc = "1"
+
+[[bench]]
+name = "kernel"
+harness = false
+
+# Peak-memory measurement for the bench scenarios (Minor-5): renders one
+# scenario N times so /usr/bin/time -v captures the render-path peak RSS.
+[[bin]]
+name = "memcheck"
+path = "src/memcheck.rs"

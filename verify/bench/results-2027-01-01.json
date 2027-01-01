@@ -1,0 +1,156 @@
+{
+  "date": "2027-01-01",
+  "description": "criterion kernel bench: Rust render-core vs legacy C++ ref harness (verbatim kernel, cc -O2 -ffp-contract=off), same inputs, warmup 500ms, 10 samples",
+  "command": "cd core && cargo bench -p render-bench",
+  "environment": {
+    "os": "Linux-7.3.11-hoody3-x86_64-with-glibc2.41",
+    "cpu": "Intel(R) Xeon(R) E-2288G CPU @ 3.70GHz",
+    "cores": 2,
+    "note": "2-core shared CI-like sandbox; another agent workload ran concurrently, widening confidence intervals",
+    "rustc": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+    "gpp": "g++ (Debian 14.2.0-19) 14.2.0"
+  },
+  "measurement_notes": "criterion provides median/mean/stddev and a bootstrap confidence interval; p95 is not emitted by criterion, so the median CI (95%) is recorded instead",
+  "scenarios": [
+    {
+      "scenario": "1080p_heavy",
+      "rust_core": {
+        "scenario": "1080p_heavy",
+        "implementation": "rust_core",
+        "median_sec": 0.7493,
+        "median_ci_sec": [
+          0.6777,
+          0.9526
+        ],
+        "mean_sec": 0.8147,
+        "std_dev_sec": 0.2007,
+        "sample_size": 10
+      },
+      "ref_harness": {
+        "scenario": "1080p_heavy",
+        "implementation": "ref_harness",
+        "median_sec": 0.8127,
+        "median_ci_sec": [
+          0.694,
+          0.891
+        ],
+        "mean_sec": 0.8015,
+        "std_dev_sec": 0.1058,
+        "sample_size": 10
+      },
+      "median_delta_vs_ref": -0.078
+    },
+    {
+      "scenario": "1080p_light",
+      "rust_core": {
+        "scenario": "1080p_light",
+        "implementation": "rust_core",
+        "median_sec": 0.077,
+        "median_ci_sec": [
+          0.0747,
+          0.0885
+        ],
+        "mean_sec": 0.0816,
+        "std_dev_sec": 0.0118,
+        "sample_size": 10
+      },
+      "ref_harness": {
+        "scenario": "1080p_light",
+        "implementation": "ref_harness",
+        "median_sec": 0.0962,
+        "median_ci_sec": [
+          0.0872,
+          0.109
+        ],
+        "mean_sec": 0.0976,
+        "std_dev_sec": 0.013,
+        "sample_size": 10
+      },
+      "median_delta_vs_ref": -0.1996
+    },
+    {
+      "scenario": "4k_heavy",
+      "rust_core": {
+        "scenario": "4k_heavy",
+        "implementation": "rust_core",
+        "median_sec": 6.6063,
+        "median_ci_sec": [
+          4.5561,
+          8.3945
+        ],
+        "mean_sec": 6.5133,
+        "std_dev_sec": 2.2485,
+        "sample_size": 10
+      },
+      "ref_harness": {
+        "scenario": "4k_heavy",
+        "implementation": "ref_harness",
+        "median_sec": 6.2519,
+        "median_ci_sec": [
+          4.6747,
+          7.8771
+        ],
+        "mean_sec": 6.2767,
+        "std_dev_sec": 1.9698,
+        "sample_size": 10
+      },
+      "median_delta_vs_ref": 0.0567
+    },
+    {
+      "scenario": "4k_light",
+      "rust_core": {
+        "scenario": "4k_light",
+        "implementation": "rust_core",
+        "median_sec": 0.411,
+        "median_ci_sec": [
+          0.3729,
+          0.4985
+        ],
+        "mean_sec": 0.4337,
+        "std_dev_sec": 0.0737,
+        "sample_size": 10
+      },
+      "ref_harness": {
+        "scenario": "4k_light",
+        "implementation": "ref_harness",
+        "median_sec": 0.3446,
+        "median_ci_sec": [
+          0.2965,
+          0.3551
+        ],
+        "mean_sec": 0.3343,
+        "std_dev_sec": 0.0309,
+        "sample_size": 10
+      },
+      "median_delta_vs_ref": 0.1927
+    },
+    {
+      "scenario": "4k_offscreen",
+      "rust_core": {
+        "scenario": "4k_offscreen",
+        "implementation": "rust_core",
+        "median_sec": 2.3829,
+        "median_ci_sec": [
+          2.1277,
+          2.711
+        ],
+        "mean_sec": 2.4694,
+        "std_dev_sec": 0.4334,
+        "sample_size": 10
+      },
+      "ref_harness": {
+        "scenario": "4k_offscreen",
+        "implementation": "ref_harness",
+        "median_sec": 3.2821,
+        "median_ci_sec": [
+          3.1052,
+          3.43
+        ],
+        "mean_sec": 3.2702,
+        "std_dev_sec": 0.2886,
+        "sample_size": 10
+      },
+      "median_delta_vs_ref": -0.274
+    }
+  ]
+}
