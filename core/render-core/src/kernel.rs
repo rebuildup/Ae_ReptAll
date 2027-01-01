@@ -296,6 +296,19 @@ fn sample_bilinear_8(
     let p01 = read(row1 + x0 as usize * px);
     let p11 = read(row1 + x1 as usize * px);
 
+    // Output-identical fast path: an exactly-on-grid sample (fx == fy == 0.0,
+    // e.g. integer translate steps at scale 100% with no rotation) makes all
+    // four neighbors identical and every weight but w00 zero, so the full
+    // `p00*w00 + p10*w10 + p01*w01 + p11*w11` sum is exactly `p00` in f64
+    // (the zero-weight products are exactly 0.0 for the finite pixel values a
+    // buffer can hold, and w00 is exactly 1.0). Skipping the 16 multiplies and
+    // 12 adds therefore cannot change a single bit of the result.
+    if fx == 0.0 && fy == 0.0 {
+        let p = read(row0 + x0 as usize * px);
+        let conv = |v: f64| -> u8 { (v + 0.5) as u8 };
+        return (conv(p[0]), conv(p[1]), conv(p[2]), conv(p[3]));
+    }
+
     let w00 = (1.0 - fx) * (1.0 - fy);
     let w10 = fx * (1.0 - fy);
     let w01 = (1.0 - fx) * fy;
@@ -354,6 +367,18 @@ fn sample_bilinear_16(
     let p01 = read(row1 + x0 as usize * px);
     let p11 = read(row1 + x1 as usize * px);
 
+    // Output-identical on-grid fast path (see the 8bpp sampler for the proof).
+    if fx == 0.0 && fy == 0.0 {
+        let p = read(row0 + x0 as usize * px);
+        let conv = |v: f64| -> u16 { (v + 0.5) as u16 };
+        return (
+            conv(p[0] as f64),
+            conv(p[1] as f64),
+            conv(p[2] as f64),
+            conv(p[3] as f64),
+        );
+    }
+
     let w00 = (1.0 - fx) * (1.0 - fy);
     let w10 = fx * (1.0 - fy);
     let w01 = (1.0 - fx) * fy;
@@ -411,6 +436,18 @@ fn sample_bilinear_32(
     let p10 = read(row0 + x1 as usize * px);
     let p01 = read(row1 + x0 as usize * px);
     let p11 = read(row1 + x1 as usize * px);
+
+    // Output-identical on-grid fast path (see the 8bpp sampler for the proof).
+    if fx == 0.0 && fy == 0.0 {
+        let p = read(row0 + x0 as usize * px);
+        let conv = |v: f64| -> f32 { v as f32 };
+        return (
+            conv(p[0] as f64),
+            conv(p[1] as f64),
+            conv(p[2] as f64),
+            conv(p[3] as f64),
+        );
+    }
 
     let w00 = (1.0 - fx) * (1.0 - fy);
     let w10 = fx * (1.0 - fy);
