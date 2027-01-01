@@ -13,16 +13,16 @@ run = "bunx skills install"
 description = "Update skills to latest versions per skills-lock.json sources"
 run = "bunx skills update -p -y"
 
-# Stub until the Rust workspace lands (Issue #4/#6 add core/).
+# Stub until the Rust workspace lands (Issue #4 adds core/).
 # Once core/Cargo.toml exists, this task runs the same checks as
 # .github/workflows/core.yml (fmt, clippy -D warnings, test debug+release).
 [tasks."test:core"]
-description = "Run SDK-free Rust core tests (stub until core/ lands, Issue #4/#6)"
+description = "Run SDK-free Rust core tests (stub until core/ lands, Issue #4)"
 run = """
 if [ -f core/Cargo.toml ]; then
   cargo fmt --check && cargo clippy --workspace -- -D warnings && cargo test --workspace && cargo test --workspace --release
 else
-  echo "core/ not present yet; added by Issue #4/#6 (see docs/adr/0003-verification-plan.md)"
+  echo "core/ not present yet; added by Issue #4 (see docs/adr/0003-verification-plan.md)"
 fi
 """
 

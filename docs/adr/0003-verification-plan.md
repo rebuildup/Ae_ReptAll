@@ -2,17 +2,17 @@
 
 - Status: accepted
 - Date: 2027-01-01
-- Related: Issue #1, Issue #4（描画コア移行）, Issue #6, ADR-0001, SUPERVISION §4/§5
+- Related: Issue #1, Issue #4（描画コア移行・最適化）, ADR-0001, SUPERVISION §4/§5
 
 ## 検証レイヤーと入口
 
 | 層 | 入口 | 対象 | 実行環境 |
 | --- | --- | --- | --- |
-| 局所試験（SDK不要） | `mise run test:core` / `.github/workflows/core.yml` | `core/` Rust workspace（fmt / clippy / test debug+release / golden等価・契約・並行・失敗注入） | Linux CI・ローカル。**本PR時点では `core/` が存在しないため stub**（Issue #4/#6で追加後に有効化） |
-| ホスト外ロード・描画比較 | `verify/aexlo/`（Issue #4/#6で中身実装）+ CI `workflow_dispatch`（windows-latest / macos-14 arm64 matrix） | 旧SHA版と候補版の `.aex` / `.plugin` を別プロセスでロードし同一入力描画・差分比較 | CI のみ（Linuxでは稼働不可） |
-| 実AE検証 | `verify/ae-a8n/`（手順docs。Issue #4/#6で整備） | 旧版プロジェクトコピーの値読戻し・変更・描画・固有条件確認 | AEが入った macOS/Windows ホスト（**本環境に存在しない**） |
+| 局所試験（SDK不要） | `mise run test:core` / `.github/workflows/core.yml` | `core/` Rust workspace（fmt / clippy / test debug+release / golden等価・契約・並行・失敗注入） | Linux CI・ローカル。**本PR時点では `core/` が存在しないため stub**（Issue #4で追加後に有効化） |
+| ホスト外ロード・描画比較 | `verify/aexlo/`（Issue #4で中身実装）+ CI `workflow_dispatch`（windows-latest / macos-26 arm64 matrix） | 旧SHA版と候補版の `.aex` / `.plugin` を別プロセスでロードし同一入力描画・差分比較 | CI のみ（Linuxでは稼働不可） |
+| 実AE検証 | `verify/ae-a8n/`（手順docs。Issue #4で整備） | 旧版プロジェクトコピーの値読戻し・変更・描画・固有条件確認 | AEが入った macOS/Windows ホスト（**本環境に存在しない**） |
 | 実バイナリビルド | 既存 `.github/workflows/build.yml`（維持） | SDK 25.6 による Win/Mac ビルド | CI（SDK取得はsecret依存、下記） |
-| 性能測定 | `verify/bench/`（criterion結果の保存先。Issue #4/#6で実装） | Rust core vs ref harness | ローカル。実バイナリ全体比較はSDK token更新後 |
+| 性能測定 | `verify/bench/`（criterion結果の保存先。Issue #4で実装） | Rust core vs ref harness | ローカル。実バイナリ全体比較はSDK token更新後 |
 
 ## 失敗分類（aexlo / ae-a8n で共通）
 
@@ -66,3 +66,12 @@ NOT_RUN:
 - ae-a8n実AE検証: ホスト不在。
 - C++・PiPL変更のcompile検証: 本環境にSDK・コンパイラ不在。**未compile検証**
   として扱い、token更新後にCIで検証する。
+## runner 移行記録（macos-14 → macos-26）
+
+- GitHub Actions の `macos-14` runner label は **2026-11-02 に retire 済み**。
+  `build.yml` は `macos-26`（arm64）+ Xcode **26.6** pin に移行済み
+  （移行commit: `b10054e55d3d2c0b6be2b49aa39e10f4e1167103`）。
+- 情報源（2027-01-01 確認）:
+  - https://github.com/actions/runner-images/issues/13518
+  - https://github.com/actions/runner-images/issues/15456
+- 本ADR・AGENTS.md・verify/README.md の runner 表記も `macos-26` に統一した。

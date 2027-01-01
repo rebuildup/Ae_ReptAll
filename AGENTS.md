@@ -7,20 +7,21 @@
 
 ## 正本
 - 正本は GitHub（本リポジトリ）。released state = 既定ブランチ `master`。
-- active release branch: `release-1-1-0`（PiPL `AE_Effect_Version 1.1` = 1.1.0 を当面のtarget releaseとする根拠は `docs/adr/0001`）。
+- active release branch: `release-1-2-0`（現行PiPL version 1.1.0 の次のminor = 1.2.0。命名根拠は `docs/adr/0001`）。
 - 仕様・経緯は `docs/spec/`・`docs/adr/`、作業は Issue / PR で管理。ticket branch は Issue番号のみ（例: `1`）。
 
 ## bootstrap
 ```sh
 mise install            # bun / xcodegen 等のツール
 mise run skills-bootstrap  # skills-lock.json からSkill実ファイルを復元
-mise run test:core      # SDK不要のRustコア試験（core/ は Issue #4/#6 で追加）
+mise run test:core      # SDK不要のRustコア試験（core/ は Issue #4 で追加）
 ```
 
 ## 作業開始の流れ
 1. Issue番号と同じ名前のbranchを作る。
 2. meaningful commit（英語・`<prefix>: <title>` 形式）を積む。
 3. pushして release branch 向けの PR を作る。局所検証・NOT_RUNを本文に明記する。
+4. 一時出力は `.tmp/` 配下のみ。text search は `rg`。（SUPERVISION §3 house rule の転記）
 
 ## 実機・GUI検証の境界
 - 実AE検証は **ae-a8n（ido-bata/ae-a8n）経由のみ**を認定する。未認定経路・fallback による「動いた」報告は検証扱いしない。

@@ -1,5 +1,5 @@
 # SDK-free Rust core CI (SUPERVISION §4).
-# The Rust workspace (core/) is added by the follow-up issues (#4/#6).
+# The Rust workspace (core/) is added by the render-core issue (Issue #4).
 # Until core/Cargo.toml exists the job skips with an explanatory message,
 # so this workflow stays green on foundation-only changes and starts
 # enforcing fmt/clippy/tests automatically once core/ lands.
@@ -10,6 +10,7 @@ name: core
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -30,7 +31,7 @@ jobs:
             echo "present=true" >> "$GITHUB_OUTPUT"
           else
             echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "core/Cargo.toml not found; skipping Rust core checks (added by Issue #4/#6)."
+            echo "core/Cargo.toml not found; skipping Rust core checks (added by Issue #4)."
           fi
 
       - uses: dtolnay/rust-toolchain@stable

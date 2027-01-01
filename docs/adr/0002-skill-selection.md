@@ -17,7 +17,7 @@ aude-skills v0.21.0（tag `v0.21.0`, commit `1f0a4c5a33ad1a9d7294b98f1b15afc1de3
 | システム全体の品質・責務・階層 | `system-quality` | 実装・要求変更・設計再構成の全体整合 |
 | GitHub Issue/PR・統合・release手順 | `github-delivery` | ticket運用・PR作成・release branch統合 |
 | 仕様解釈の分岐・判断返し | `engineering-decisions` | 自律判断の境界確認・ADR記録 |
-| 正しさの保証設計（不変条件・試験手段の選定） | `correctness-assurance` | 等価性検証・契約試験の設計（Issue #4/#6） |
+| 正しさの保証設計（不変条件・試験手段の選定） | `correctness-assurance` | 等価性検証・契約試験の設計（Issue #4） |
 | quality gate の設計・実行 | `quality-gate` | ticket PR のland条件照合 |
 | 実行失敗・中断からの復帰 | `agent-recovery` | session/sandbox中断後の再開 |
 | 実機での調査・再現（boundedな非侵襲route選定） | `debug-execution` | macOS/Windows実機での不具合調査 |
