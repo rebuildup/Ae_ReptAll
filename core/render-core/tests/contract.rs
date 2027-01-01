@@ -85,6 +85,109 @@ fn parameter_indices_match_registration_order() {
     }
 }
 
+/// Old vs new parameter-index table (supervisor ruling 2027-01-01, item 2).
+///
+/// The legacy header reserved 24 future slots (PARAMETER_SPEC.md Phase 2+) in a
+/// single implicit-sequential enum while ParamsSetup registered only 8, so
+/// `out_data->num_params` reported 24 and AE refused to apply the effect
+/// ("parameter count mismatch", PR #3). The fix realigned the enum to the
+/// actual registration order (see `parameter_indices_match_registration_order`).
+/// Both sides of the mapping are frozen here against the shipped sources
+/// (new: `ReptAll.h`, old: the read-only baseline snapshot `ref/legacy/ReptAll.h`):
+///
+/// | name                   | legacy idx | new idx | registered in ParamsSetup |
+/// |------------------------|-----------:|--------:|---------------------------|
+/// | REPTALL_INPUT          | 0          | 0       | (implicit input layer)    |
+/// | REPTALL_COPIES_X       | 1          | 1       | yes                       |
+/// | REPTALL_COPIES_Y       | 2          | —       | no (slot removed)         |
+/// | REPTALL_COPIES_Z       | 3          | —       | no (slot removed)         |
+/// | REPTALL_STEP_X         | 4          | 2       | yes                       |
+/// | REPTALL_STEP_Y         | 5          | 3       | yes                       |
+/// | REPTALL_STEP_Z         | 6          | 4       | yes                       |
+/// | REPTALL_STEP_ROTATE_X  | 7          | 5       | yes                       |
+/// | REPTALL_STEP_ROTATE_Y  | 8          | 6       | yes                       |
+/// | REPTALL_STEP_ROTATE_Z  | 9          | 7       | yes                       |
+/// | REPTALL_STEP_SCALE     | 10         | 8       | yes                       |
+/// | REPTALL_STEP_OPACITY   | 11         | —       | no (slot removed)         |
+/// | REPTALL_BASE_* (x8)    | 12..=19    | —       | no (slot removed)         |
+/// | REPTALL_OFFSET_MODE    | 20         | —       | no (slot removed)         |
+/// | REPTALL_OFFSET_VALUE   | 21         | —       | no (slot removed)         |
+/// | REPTALL_COMP_MODE      | 22         | —       | no (slot removed)         |
+/// | REPTALL_CAMERA_AWARE   | 23         | —       | no (slot removed)         |
+/// | REPTALL_NUM_PARAMS     | 24         | 9       | — (count: input + 8)      |
+///
+/// The alignment is internal to the runtime parameter array: AEP persistence
+/// keys each parameter on its disk ID (`param.u.id`, unchanged — see
+/// `disk_ids_unchanged`), never on the array index, so the realignment cannot
+/// affect saved values, save order, or AEP compatibility.
+#[test]
+fn legacy_enum_index_table_frozen() {
+    let legacy = fs::read_to_string(repo_root().join("ref/legacy/ReptAll.h")).unwrap();
+    let old = parse_enum(&legacy, "// Unified Parameter Indices");
+
+    // Full legacy table (implicit sequential values).
+    let old_expected = [
+        ("REPTALL_INPUT", 0),
+        ("REPTALL_COPIES_X", 1),
+        ("REPTALL_COPIES_Y", 2),
+        ("REPTALL_COPIES_Z", 3),
+        ("REPTALL_STEP_X", 4),
+        ("REPTALL_STEP_Y", 5),
+        ("REPTALL_STEP_Z", 6),
+        ("REPTALL_STEP_ROTATE_X", 7),
+        ("REPTALL_STEP_ROTATE_Y", 8),
+        ("REPTALL_STEP_ROTATE_Z", 9),
+        ("REPTALL_STEP_SCALE", 10),
+        ("REPTALL_STEP_OPACITY", 11),
+        ("REPTALL_BASE_POS_X", 12),
+        ("REPTALL_BASE_POS_Y", 13),
+        ("REPTALL_BASE_POS_Z", 14),
+        ("REPTALL_BASE_ROT_X", 15),
+        ("REPTALL_BASE_ROT_Y", 16),
+        ("REPTALL_BASE_ROT_Z", 17),
+        ("REPTALL_BASE_SCALE", 18),
+        ("REPTALL_BASE_OPACITY", 19),
+        ("REPTALL_OFFSET_MODE", 20),
+        ("REPTALL_OFFSET_VALUE", 21),
+        ("REPTALL_COMP_MODE", 22),
+        ("REPTALL_CAMERA_AWARE", 23),
+        ("REPTALL_NUM_PARAMS", 24),
+    ];
+    for (name, value) in old_expected {
+        assert_eq!(
+            old.get(name),
+            Some(&value),
+            "legacy enum {name} must equal {value}"
+        );
+    }
+
+    // Old -> new mapping for the parameters that are actually registered.
+    let h = fs::read_to_string(repo_root().join("ReptAll.h")).unwrap();
+    let new = parse_enum(&h, "// Parameter Indices");
+    for (name, old_idx, new_idx) in [
+        ("REPTALL_INPUT", 0, 0),
+        ("REPTALL_COPIES_X", 1, 1),
+        ("REPTALL_STEP_X", 4, 2),
+        ("REPTALL_STEP_Y", 5, 3),
+        ("REPTALL_STEP_Z", 6, 4),
+        ("REPTALL_STEP_ROTATE_X", 7, 5),
+        ("REPTALL_STEP_ROTATE_Y", 8, 6),
+        ("REPTALL_STEP_ROTATE_Z", 9, 7),
+        ("REPTALL_STEP_SCALE", 10, 8),
+    ] {
+        assert_eq!(
+            old.get(name),
+            Some(&old_idx),
+            "legacy {name} index changed from baseline"
+        );
+        assert_eq!(
+            new.get(name),
+            Some(&new_idx),
+            "new {name} index must be the registration order"
+        );
+    }
+}
+
 #[test]
 fn disk_ids_unchanged() {
     let h = fs::read_to_string(repo_root().join("ReptAll.h")).unwrap();
