@@ -15,6 +15,13 @@
 //!   and the composite would be skipped, so skipping them changes nothing.
 //!   The bbox is computed conservatively (inverse affine of the source rect,
 //!   ±2px margin, full-canvas fallback on any non-finite value).
+//! - A second output-identical fast path (8/16bpp only): an exactly-on-grid
+//!   bilinear sample (fx == fy == 0.0) reduces the weight sum to exactly the
+//!   p00 pixel (zero weights are exact 0.0 for integer channels, w00 is exact
+//!   1.0), so the full 4-tap interpolation is skipped bit-exactly. 32bpp
+//!   deliberately keeps the legacy path: buffers may hold non-finite channels
+//!   and the legacy zero-weight NaN/Inf propagation must be preserved
+//!   (supervisor ruling 2027-01-01, review Minor-1).
 //! - `std::sort` in the legacy code operates on at most MAX_COPIES(=10 via
 //!   the UI slider, 1000 by guard) elements; libstdc++ `std::sort` uses
 //!   insertion sort for n<=16, which preserves the order of equal keys, and
@@ -296,13 +303,16 @@ fn sample_bilinear_8(
     let p01 = read(row1 + x0 as usize * px);
     let p11 = read(row1 + x1 as usize * px);
 
-    // Output-identical fast path: an exactly-on-grid sample (fx == fy == 0.0,
-    // e.g. integer translate steps at scale 100% with no rotation) makes all
-    // four neighbors identical and every weight but w00 zero, so the full
-    // `p00*w00 + p10*w10 + p01*w01 + p11*w11` sum is exactly `p00` in f64
-    // (the zero-weight products are exactly 0.0 for the finite pixel values a
-    // buffer can hold, and w00 is exactly 1.0). Skipping the 16 multiplies and
-    // 12 adds therefore cannot change a single bit of the result.
+    // Output-identical fast path (8/16bpp only — see the rationale note in
+    // `sample_bilinear_32` for why 32bpp keeps the full path): an
+    // exactly-on-grid sample (fx == fy == 0.0, e.g. integer translate steps
+    // at scale 100% with no rotation) gives every weight but w00 the exact
+    // value 0.0 and w00 the exact value 1.0, so the full
+    // `p00*w00 + p10*w10 + p01*w01 + p11*w11` sum reduces to exactly `p00`
+    // in f64 (zero-weight products are exactly 0.0 for the integer channel
+    // values a 8/16bpp buffer can hold — no non-finite pixel exists).
+    // Skipping the 16 multiplies and 12 adds therefore cannot change a
+    // single bit of the result.
     if fx == 0.0 && fy == 0.0 {
         let p = read(row0 + x0 as usize * px);
         let conv = |v: f64| -> u8 { (v + 0.5) as u8 };
@@ -367,7 +377,8 @@ fn sample_bilinear_16(
     let p01 = read(row1 + x0 as usize * px);
     let p11 = read(row1 + x1 as usize * px);
 
-    // Output-identical on-grid fast path (see the 8bpp sampler for the proof).
+    // Output-identical on-grid fast path, 8/16bpp only (see the 8bpp sampler
+    // for the proof, and `sample_bilinear_32` for why 32bpp opts out).
     if fx == 0.0 && fy == 0.0 {
         let p = read(row0 + x0 as usize * px);
         let conv = |v: f64| -> u16 { (v + 0.5) as u16 };
@@ -437,17 +448,14 @@ fn sample_bilinear_32(
     let p01 = read(row1 + x0 as usize * px);
     let p11 = read(row1 + x1 as usize * px);
 
-    // Output-identical on-grid fast path (see the 8bpp sampler for the proof).
-    if fx == 0.0 && fy == 0.0 {
-        let p = read(row0 + x0 as usize * px);
-        let conv = |v: f64| -> f32 { v as f32 };
-        return (
-            conv(p[0] as f64),
-            conv(p[1] as f64),
-            conv(p[2] as f64),
-            conv(p[3] as f64),
-        );
-    }
+    // No on-grid fast path here, by contract (supervisor ruling 2027-01-01,
+    // review Minor-1): for finite pixel values the reduction to `p00` would
+    // be exact as in the 8/16bpp samplers, but a 32bpp buffer may hold
+    // non-finite channels, where the legacy zero-weight products propagate
+    // NaN/Inf semantics that the reduced form would not reproduce
+    // (0.0 * Inf = NaN, NaN + NaN != NaN-order-independent). The legacy
+    // bit-exact contract (SUPERVISION 5.6) outranks the optimization, so
+    // 32bpp always runs the full bilinear path below.
 
     let w00 = (1.0 - fx) * (1.0 - fy);
     let w10 = fx * (1.0 - fy);
