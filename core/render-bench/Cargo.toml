@@ -17,6 +17,13 @@ cc = "1"
 name = "kernel"
 harness = false
 
+# Drift-robust paired (interleaved) A/B bench: rust and ref samples alternate
+# pair-by-pair so runner drift cancels out of the rust/ref ratio (supervisor
+# cross-cutting notice 2027-01-01; reference: Ae_sep_color PR #9).
+[[bench]]
+name = "paired"
+harness = false
+
 # Peak-memory measurement for the bench scenarios (Minor-5): renders one
 # scenario N times so /usr/bin/time -v captures the render-path peak RSS.
 [[bin]]

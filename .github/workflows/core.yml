@@ -103,6 +103,16 @@ jobs:
       - name: Run criterion benches (Rust core vs ref harness)
         working-directory: core
         run: cargo bench -p render-bench
+      # Drift-robust paired (interleaved) A/B measurement (supervisor
+      # cross-cutting notice 2027-01-01): criterion measures all rust cases
+      # then all ref cases minutes apart, so runner drift leaks into the
+      # comparison. The paired bench interleaves rust/ref sample-by-sample;
+      # the median over pairs of (t_rust / t_ref) cancels multiplicative
+      # drift. This is the verdict metric for improvement claims.
+      - name: Run paired (interleaved) bench
+        working-directory: core
+        run: |
+          cargo bench -p render-bench --bench paired | tee "$GITHUB_WORKSPACE/bench-paired.txt"
       # Peak memory per scenario/implementation (independent review, Minor-5;
       # SUPERVISION 5.4): each pair runs in its own process under
       # /usr/bin/time -v and the maximum resident set size is recorded to a
@@ -136,3 +146,8 @@ jobs:
         with:
           name: bench-memory
           path: bench-memory.json
+      - name: Upload paired bench report
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-paired
+          path: bench-paired.txt
