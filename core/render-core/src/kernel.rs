@@ -240,35 +240,54 @@ fn clamp01(v: f64) -> f64 {
 fn sample_bilinear_8(
     data: &[u8],
     row_bytes: usize,
+    guard: Option<i64>,
     width: i64,
     height: i64,
     x: f64,
     y: f64,
 ) -> (u8, u8, u8, u8) {
-    if x < 0.0 || y < 0.0 || x >= (width - 1) as f64 || y >= (height - 1) as f64 {
+    // The negated-range form also rejects NaN coordinates. This is
+    // output-identical to the plain-OR form: a NaN coordinate converted to
+    // integer coordinates 0 with NaN weights, and every NaN channel sum
+    // converts back to 0 through the saturating float->int casts, i.e. the
+    // same all-zero pixel returned here.
+    if !(x >= 0.0 && y >= 0.0 && x < (width - 1) as f64 && y < (height - 1) as f64) {
         return (0, 0, 0, 0);
     }
-    let x0 = x as i64;
-    let y0 = y as i64;
+    // SAFETY: the guard proved x, y finite with 0 <= x < width-1 and
+    // 0 <= y < height-1, so both conversions are in range for i64 and yield
+    // exactly the legacy `(A_long)` truncated values.
+    let x0 = unsafe { x.to_int_unchecked::<i64>() };
+    let y0 = unsafe { y.to_int_unchecked::<i64>() };
     let x1 = x0 + 1;
     let y1 = y0 + 1;
     let fx = x - x0 as f64;
     let fy = y - y0 as f64;
 
-    // legacy overflow guard: yN > LONG_MAX / rowbytes (integer division)
-    if row_bytes > 0 && (y0 > i64::MAX / row_bytes as i64 || y1 > i64::MAX / row_bytes as i64) {
-        return (0, 0, 0, 0);
+    if let Some(g) = guard {
+        if y0 > g || y1 > g {
+            return (0, 0, 0, 0);
+        }
     }
 
     let px = 4usize;
-    // SAFETY: the range guard above proved 0 <= x0 < width-1 and
-    // 0 <= y0 < height-1 (so x1 <= width-1, y1 <= height-1), and the
-    // ImageView invariant guarantees row_bytes >= width * 4, so every
-    // 4-byte read below stays inside `data`. Same proof as the 16bpp
-    // sampler's unchecked reads.
-    let read = |i: usize| -> [f64; 4] {
-        let b = unsafe { data.get_unchecked(i..i + 4) };
-        [b[0] as f64, b[1] as f64, b[2] as f64, b[3] as f64]
+    // SAFETY: the range guard proved 0 <= x0 < width-1 and 0 <= y0 < height-1
+    // (so x1 <= width-1, y1 <= height-1), and `render()` validated the view
+    // (row_bytes >= width * px, data.len() >= row_bytes * height), so every
+    // 4-byte read below stays inside `data`. Each pixel is one unaligned
+    // 4-byte load split into channels — the same memory access shape as the
+    // legacy `row0[x0]` struct read. Channel order alpha,red,green,blue.
+    let base = data.as_ptr();
+    let read = |off: usize| -> [f64; 4] {
+        unsafe {
+            let v = (base.add(off) as *const u32).read_unaligned();
+            [
+                (v & 0xff) as f64,
+                ((v >> 8) & 0xff) as f64,
+                ((v >> 16) & 0xff) as f64,
+                ((v >> 24) & 0xff) as f64,
+            ]
+        }
     };
     let row0 = y0 as usize * row_bytes;
     let row1 = y1 as usize * row_bytes;
@@ -298,36 +317,36 @@ fn sample_bilinear_8(
 fn sample_bilinear_16(
     data: &[u8],
     row_bytes: usize,
+    guard: Option<i64>,
     width: i64,
     height: i64,
     x: f64,
     y: f64,
 ) -> (u16, u16, u16, u16) {
-    if x < 0.0 || y < 0.0 || x >= (width - 1) as f64 || y >= (height - 1) as f64 {
+    // Same NaN-rejecting range guard as the 8bpp sampler (see note there).
+    if !(x >= 0.0 && y >= 0.0 && x < (width - 1) as f64 && y < (height - 1) as f64) {
         return (0, 0, 0, 0);
     }
-    let x0 = x as i64;
-    let y0 = y as i64;
+    // SAFETY: guard proved in-range, finite values (see 8bpp sampler).
+    let x0 = unsafe { x.to_int_unchecked::<i64>() };
+    let y0 = unsafe { y.to_int_unchecked::<i64>() };
     let x1 = x0 + 1;
     let y1 = y0 + 1;
     let fx = x - x0 as f64;
     let fy = y - y0 as f64;
 
-    if row_bytes > 0 && (y0 > i64::MAX / row_bytes as i64 || y1 > i64::MAX / row_bytes as i64) {
-        return (0, 0, 0, 0);
+    if let Some(g) = guard {
+        if y0 > g || y1 > g {
+            return (0, 0, 0, 0);
+        }
     }
 
     let px = 8usize;
-    // SAFETY: same in-bounds proof as the 8bpp sampler.
-    let read = |i: usize| -> [u16; 4] {
-        let b = unsafe { data.get_unchecked(i..i + 8) };
-        [
-            u16::from_ne_bytes([b[0], b[1]]),
-            u16::from_ne_bytes([b[2], b[3]]),
-            u16::from_ne_bytes([b[4], b[5]]),
-            u16::from_ne_bytes([b[6], b[7]]),
-        ]
-    };
+    // SAFETY: same in-bounds proof as the 8bpp sampler; one unaligned 8-byte
+    // load per pixel (legacy `row0[x0]` struct read), native-endian u16 lanes.
+    let base = data.as_ptr();
+    let read =
+        |off: usize| -> [u16; 4] { unsafe { (base.add(off) as *const [u16; 4]).read_unaligned() } };
     let row0 = y0 as usize * row_bytes;
     let row1 = y1 as usize * row_bytes;
     let p00 = read(row0 + x0 as usize * px);
@@ -356,36 +375,36 @@ fn sample_bilinear_16(
 fn sample_bilinear_32(
     data: &[u8],
     row_bytes: usize,
+    guard: Option<i64>,
     width: i64,
     height: i64,
     x: f64,
     y: f64,
 ) -> (f32, f32, f32, f32) {
-    if x < 0.0 || y < 0.0 || x >= (width - 1) as f64 || y >= (height - 1) as f64 {
+    // Same NaN-rejecting range guard as the 8bpp sampler (see note there).
+    if !(x >= 0.0 && y >= 0.0 && x < (width - 1) as f64 && y < (height - 1) as f64) {
         return (0.0, 0.0, 0.0, 0.0);
     }
-    let x0 = x as i64;
-    let y0 = y as i64;
+    // SAFETY: guard proved in-range, finite values (see 8bpp sampler).
+    let x0 = unsafe { x.to_int_unchecked::<i64>() };
+    let y0 = unsafe { y.to_int_unchecked::<i64>() };
     let x1 = x0 + 1;
     let y1 = y0 + 1;
     let fx = x - x0 as f64;
     let fy = y - y0 as f64;
 
-    if row_bytes > 0 && (y0 > i64::MAX / row_bytes as i64 || y1 > i64::MAX / row_bytes as i64) {
-        return (0.0, 0.0, 0.0, 0.0);
+    if let Some(g) = guard {
+        if y0 > g || y1 > g {
+            return (0.0, 0.0, 0.0, 0.0);
+        }
     }
 
     let px = 16usize;
-    // SAFETY: same in-bounds proof as the 8bpp sampler.
-    let read = |i: usize| -> [f32; 4] {
-        let b = unsafe { data.get_unchecked(i..i + 16) };
-        [
-            f32::from_ne_bytes(b[0..4].try_into().unwrap()),
-            f32::from_ne_bytes(b[4..8].try_into().unwrap()),
-            f32::from_ne_bytes(b[8..12].try_into().unwrap()),
-            f32::from_ne_bytes(b[12..16].try_into().unwrap()),
-        ]
-    };
+    // SAFETY: same in-bounds proof as the 8bpp sampler; one unaligned 16-byte
+    // load per pixel (legacy `row0[x0]` struct read), native-endian f32 lanes.
+    let base = data.as_ptr();
+    let read =
+        |off: usize| -> [f32; 4] { unsafe { (base.add(off) as *const [f32; 4]).read_unaligned() } };
     let row0 = y0 as usize * row_bytes;
     let row1 = y1 as usize * row_bytes;
     let p00 = read(row0 + x0 as usize * px);
@@ -409,7 +428,7 @@ fn sample_bilinear_32(
 }
 
 /// Main entry: render one frame. See crate docs for buffer conventions.
-pub fn render(
+pub(crate) fn render(
     params: &CoreParams,
     input: &ImageView<'_>,
     output: &mut ImageViewMut<'_>,
@@ -448,6 +467,14 @@ pub fn render(
 
     let src_w = input.width as i64;
     let src_h = input.height as i64;
+    // Legacy overflow guard `yN > LONG_MAX / rowbytes` is loop-invariant
+    // within a frame (row_bytes never changes); hoist the division out of the
+    // per-pixel path. Same value, same comparisons — output unchanged.
+    let rb_guard = if input.row_bytes > 0 {
+        Some(i64::MAX / input.row_bytes as i64)
+    } else {
+        None
+    };
     let out_w = output.width as i64;
     let out_h = output.height as i64;
 
@@ -532,8 +559,15 @@ pub fn render(
                         s_x = center_x + (s_x - center_x) * inv_scale;
                         s_y = center_y + (s_y - center_y) * inv_scale;
 
-                        let (mut sa, sr, sg, sb) =
-                            $sample(input.data, input.row_bytes, src_w, src_h, s_x, s_y);
+                        let (mut sa, sr, sg, sb) = $sample(
+                            input.data,
+                            input.row_bytes,
+                            rb_guard,
+                            src_w,
+                            src_h,
+                            s_x,
+                            s_y,
+                        );
                         if sa > $zero {
                             if opacity < 100.0 {
                                 sa = $scale_opacity(sa, opacity);
@@ -651,17 +685,28 @@ fn copy_bbox(m: BboxInput) -> (i64, i64, i64, i64) {
 fn composite_premult_8(out: &mut ImageViewMut<'_>, x: i64, y: i64, sa: u8, sr: u8, sg: u8, sb: u8) {
     let off = y as usize * out.row_bytes + x as usize * 4;
     // SAFETY: x,y are canvas coordinates (0 <= x < width, 0 <= y < height)
-    // and the caller guarantees row_bytes * height valid bytes.
-    let d = unsafe { out.data.get_unchecked_mut(off..off + 4) };
-    let (da, dr, dg, db) = (d[0] as f64, d[1] as f64, d[2] as f64, d[3] as f64);
+    // and `render()` validated row_bytes * height <= data.len(), so the
+    // 4-byte load/store below stays inside the buffer. One unaligned u32
+    // load/store replaces four separate byte accesses (same bytes, same
+    // order — the legacy `*dstP = *srcP` struct copy).
+    let d = unsafe { out.data.as_mut_ptr().add(off) };
+    let (da, dr, dg, db) = unsafe {
+        let v = (d as *const u32).read_unaligned();
+        (
+            (v & 0xff) as f64,
+            ((v >> 8) & 0xff) as f64,
+            ((v >> 16) & 0xff) as f64,
+            ((v >> 24) & 0xff) as f64,
+        )
+    };
     if sa == 0 {
         return;
     }
     if sa == 255 {
-        d[0] = sa;
-        d[1] = sr;
-        d[2] = sg;
-        d[3] = sb;
+        unsafe {
+            let v = (sa as u32) | ((sr as u32) << 8) | ((sg as u32) << 16) | ((sb as u32) << 24);
+            (d as *mut u32).write_unaligned(v);
+        }
         return;
     }
     let mut src_a = sa as f64 / 255.0;
@@ -675,13 +720,14 @@ fn composite_premult_8(out: &mut ImageViewMut<'_>, x: i64, y: i64, sa: u8, sr: u
     let new_green = sg as f64 + dg * one_minus;
     let new_blue = sb as f64 + db * one_minus;
     // legacy: (A_u_char)MIN(MAX(v + 0.5, 0.0), 255.0)
-    // The writes go through `d` (the unchecked 4-byte slice above) instead of
-    // re-indexing `out.data`: same bytes, no per-channel bounds check
-    // (Issue #6).
-    d[0] = (new_alpha + 0.5).clamp(0.0, 255.0) as u8;
-    d[1] = (new_red + 0.5).clamp(0.0, 255.0) as u8;
-    d[2] = (new_green + 0.5).clamp(0.0, 255.0) as u8;
-    d[3] = (new_blue + 0.5).clamp(0.0, 255.0) as u8;
+    unsafe {
+        let pack = |v: f64| -> u32 { ((v + 0.5).clamp(0.0, 255.0) as u8) as u32 };
+        let v = pack(new_alpha)
+            | (pack(new_red) << 8)
+            | (pack(new_green) << 16)
+            | (pack(new_blue) << 24);
+        (d as *mut u32).write_unaligned(v);
+    }
 }
 
 /// Alpha-over composite for 16bpp. Port of `CompositePremult16`.
@@ -697,19 +743,18 @@ fn composite_premult_16(
 ) {
     const MAX16: f64 = 32768.0;
     let off = y as usize * out.row_bytes + x as usize * 8;
-    // SAFETY: x,y are canvas coordinates; buffer geometry is validated.
-    let d = unsafe { out.data.get_unchecked_mut(off..off + 8) };
-    let rd = |o: usize| u16::from_ne_bytes([d[o], d[o + 1]]);
-    let (da, dr, dg, db) = (rd(0) as f64, rd(2) as f64, rd(4) as f64, rd(6) as f64);
+    // SAFETY: x,y are canvas coordinates and `render()` validated the view,
+    // so the 8-byte load/store below stays inside the buffer.
+    let d = unsafe { out.data.as_mut_ptr().add(off) };
+    let (da, dr, dg, db) = unsafe {
+        let v: [u16; 4] = (d as *const [u16; 4]).read_unaligned();
+        (v[0] as f64, v[1] as f64, v[2] as f64, v[3] as f64)
+    };
     if sa == 0 {
         return;
     }
     if sa == 32768 {
-        let mut wr = |o: usize, v: u16| d[o..o + 2].copy_from_slice(&v.to_ne_bytes());
-        wr(0, sa);
-        wr(2, sr);
-        wr(4, sg);
-        wr(6, sb);
+        unsafe { (d as *mut [u16; 4]).write_unaligned([sa, sr, sg, sb]) };
         return;
     }
     let mut src_a = sa as f64 / MAX16;
@@ -722,14 +767,15 @@ fn composite_premult_16(
     let new_red = sr as f64 + dr * one_minus;
     let new_green = sg as f64 + dg * one_minus;
     let new_blue = sb as f64 + db * one_minus;
-    let mut wr = |o: usize, v: f64| {
-        let u = (v + 0.5).clamp(0.0, MAX16) as u16;
-        d[o..o + 2].copy_from_slice(&u.to_ne_bytes());
-    };
-    wr(0, new_alpha);
-    wr(2, new_red);
-    wr(4, new_green);
-    wr(6, new_blue);
+    unsafe {
+        let u = [
+            (new_alpha + 0.5).clamp(0.0, MAX16) as u16,
+            (new_red + 0.5).clamp(0.0, MAX16) as u16,
+            (new_green + 0.5).clamp(0.0, MAX16) as u16,
+            (new_blue + 0.5).clamp(0.0, MAX16) as u16,
+        ];
+        (d as *mut [u16; 4]).write_unaligned(u);
+    }
 }
 
 /// Alpha-over composite for 32bpp float. Port of `CompositePremultFloat`.
@@ -744,21 +790,20 @@ fn composite_premult_32(
     sb: f32,
 ) {
     let off = y as usize * out.row_bytes + x as usize * 16;
-    // SAFETY: x,y are canvas coordinates; buffer geometry is validated.
-    let d = unsafe { out.data.get_unchecked_mut(off..off + 16) };
-    let read = |o: usize| f32::from_ne_bytes(d[o..o + 4].try_into().unwrap());
-    let (da, dr, dg, db) = (read(0), read(4), read(8), read(12));
+    // SAFETY: x,y are canvas coordinates and `render()` validated the view,
+    // so the 16-byte load/store below stays inside the buffer.
+    let d = unsafe { out.data.as_mut_ptr().add(off) };
+    let (da, dr, dg, db) = unsafe {
+        let v: [f32; 4] = (d as *const [f32; 4]).read_unaligned();
+        (v[0], v[1], v[2], v[3])
+    };
 
     // legacy: dstP->alpha = srcP->alpha + dstP->alpha * oneMinusSrcA (f64 math, f32 store)
     if sa <= 0.0 {
         return;
     }
     if sa >= 1.0 {
-        let mut wr = |o: usize, v: f32| d[o..o + 4].copy_from_slice(&v.to_ne_bytes());
-        wr(0, sa);
-        wr(4, sr);
-        wr(8, sg);
-        wr(12, sb);
+        unsafe { (d as *mut [f32; 4]).write_unaligned([sa, sr, sg, sb]) };
         return;
     }
     let mut src_a = sa as f64;
@@ -771,10 +816,14 @@ fn composite_premult_32(
     let new_red = (sr as f64 + dr as f64 * one_minus) as f32;
     let new_green = (sg as f64 + dg as f64 * one_minus) as f32;
     let new_blue = (sb as f64 + db as f64 * one_minus) as f32;
-    let mut wr = |o: usize, v: f32| d[o..o + 4].copy_from_slice(&v.to_ne_bytes());
     // legacy clamps negatives to 0
-    wr(0, if new_alpha < 0.0 { 0.0 } else { new_alpha });
-    wr(4, if new_red < 0.0 { 0.0 } else { new_red });
-    wr(8, if new_green < 0.0 { 0.0 } else { new_green });
-    wr(12, if new_blue < 0.0 { 0.0 } else { new_blue });
+    unsafe {
+        let u = [
+            if new_alpha < 0.0 { 0.0 } else { new_alpha },
+            if new_red < 0.0 { 0.0 } else { new_red },
+            if new_green < 0.0 { 0.0 } else { new_green },
+            if new_blue < 0.0 { 0.0 } else { new_blue },
+        ];
+        (d as *mut [f32; 4]).write_unaligned(u);
+    }
 }

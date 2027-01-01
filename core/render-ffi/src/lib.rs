@@ -194,6 +194,9 @@ fn core_error_status(e: RenderError) -> AcStatus {
         // in docs/spec/render-core-contract.md).
         RenderError::InvalidParams(_) => AcStatus::Internal,
         RenderError::UnsupportedDepth => AcStatus::UnsupportedDepth,
+        // Unreachable through the FFI boundary (validate_buffer already
+        // rejects bad geometry); defense-in-depth for the safe core entry.
+        RenderError::InvalidBuffer => AcStatus::Internal,
     }
 }
 

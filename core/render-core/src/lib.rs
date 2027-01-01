@@ -23,7 +23,35 @@
 pub mod kernel;
 pub mod params;
 
-pub use kernel::render;
+/// Safe render entry: validates the `ImageView` invariants the kernel's
+/// unchecked pixel accesses rely on, then dispatches to the kernel. The FFI
+/// layer already validates every buffer before calling this, but safe callers
+/// of render-core depend on this check for soundness
+/// ([`RenderError::InvalidBuffer`]).
+pub fn render(
+    params: &CoreParams,
+    input: &ImageView<'_>,
+    output: &mut ImageViewMut<'_>,
+) -> Result<(), RenderError> {
+    if let Some(px) = pixel_size(input.depth) {
+        if !validate_buffer_geometry(
+            input.width,
+            input.height,
+            input.row_bytes,
+            input.data.len(),
+            px,
+        ) || !validate_buffer_geometry(
+            output.width,
+            output.height,
+            output.row_bytes,
+            output.data.len(),
+            px,
+        ) {
+            return Err(RenderError::InvalidBuffer);
+        }
+    }
+    kernel::render(params, input, output)
+}
 pub use params::{CameraInfo, CoreParams, InvalidParams, MAX_COPIES};
 
 /// Supported pixel depths.
@@ -49,6 +77,11 @@ pub enum RenderError {
     InvalidParams(InvalidParams),
     /// Input/output depth mismatch or an unsupported depth code.
     UnsupportedDepth,
+    /// An [`ImageView`] invariant is violated: `row_bytes < width * px` or
+    /// `data.len() < row_bytes * height` (checked arithmetic). The safe
+    /// `render()` entry validates this so the kernel's unchecked pixel
+    /// accesses stay sound for every safe caller.
+    InvalidBuffer,
 }
 
 impl std::fmt::Display for RenderError {
@@ -56,11 +89,33 @@ impl std::fmt::Display for RenderError {
         match self {
             RenderError::InvalidParams(e) => write!(f, "invalid params: {e}"),
             RenderError::UnsupportedDepth => write!(f, "unsupported or mismatched depth"),
+            RenderError::InvalidBuffer => {
+                write!(f, "buffer geometry violates ImageView invariants")
+            }
         }
     }
 }
 
 impl std::error::Error for RenderError {}
+
+/// Buffer-geometry validation for the safe `render()` entry. Cold + outlined:
+/// this must not perturb the kernel's hot loops' code layout (an inline form
+/// of this check cost ~6% wall time on the paired bench).
+#[cold]
+#[inline(never)]
+fn validate_buffer_geometry(
+    width: u32,
+    height: u32,
+    row_bytes: usize,
+    len: usize,
+    px: usize,
+) -> bool {
+    row_bytes >= width as usize * px
+        && match (row_bytes as u64).checked_mul(height as u64) {
+            Some(need) => len as u64 >= need,
+            None => false,
+        }
+}
 
 /// Read-only view of a pixel buffer. `data` holds `row_bytes * height` bytes;
 /// each row's first `width * pixel_size(depth)` bytes are pixels, the rest is
@@ -75,7 +130,23 @@ pub struct ImageView<'a> {
 }
 
 impl<'a> ImageView<'a> {
+    /// Trusted constructor: the caller must uphold the invariants documented
+    /// on the struct (`pixel_size(depth)` is `Some`, `row_bytes >=
+    /// width * pixel_size(depth)`, `data.len() >= row_bytes * height`).
+    /// Debug builds assert them; release builds trust them (the FFI layer
+    /// validates every buffer before calling this, and `render()` re-checks
+    /// at its safe entry — see `RenderError::InvalidBuffer`).
     pub fn new(data: &'a [u8], width: u32, height: u32, row_bytes: usize, depth: u8) -> Self {
+        if cfg!(debug_assertions) {
+            if let Some(px) = pixel_size(depth) {
+                debug_assert!(row_bytes >= width as usize * px, "row_bytes < width * px");
+                let need = (row_bytes as u64) * (height as u64);
+                debug_assert!(
+                    data.len() as u64 >= need,
+                    "data shorter than row_bytes * height"
+                );
+            }
+        }
         Self {
             data,
             width,
@@ -97,7 +168,18 @@ pub struct ImageViewMut<'a> {
 }
 
 impl<'a> ImageViewMut<'a> {
+    /// Trusted constructor: same invariants as [`ImageView::new`].
     pub fn new(data: &'a mut [u8], width: u32, height: u32, row_bytes: usize, depth: u8) -> Self {
+        if cfg!(debug_assertions) {
+            if let Some(px) = pixel_size(depth) {
+                debug_assert!(row_bytes >= width as usize * px, "row_bytes < width * px");
+                let need = (row_bytes as u64) * (height as u64);
+                debug_assert!(
+                    data.len() as u64 >= need,
+                    "data shorter than row_bytes * height"
+                );
+            }
+        }
         Self {
             data,
             width,

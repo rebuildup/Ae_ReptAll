@@ -238,3 +238,55 @@ fn offscreen_copies_render_empty() {
     assert_eq!(out_off, out_one);
     assert!(out_off.iter().any(|b| *b != 0));
 }
+
+/// Safe-entry soundness: `render()` must reject views whose geometry violates
+/// the `ImageView` invariants (review Major: unvalidated constructors). The
+/// struct literal bypasses the trusted constructors' debug asserts, so this
+/// exercises the checked validation inside `render()` in every profile.
+#[test]
+fn inconsistent_buffer_geometry_rejected() {
+    let (w, h) = (8u32, 8u32);
+    let row = w as usize * 4;
+    let input = vec![0u8; row * h as usize];
+    let iv = render_core::ImageView {
+        data: &input,
+        width: w,
+        height: h,
+        row_bytes: row,
+        depth: 8,
+    };
+    // output buffer one row short
+    let mut out = vec![0u8; row * (h as usize - 1)];
+    let mut ov = render_core::ImageViewMut {
+        data: &mut out,
+        width: w,
+        height: h,
+        row_bytes: row,
+        depth: 8,
+    };
+    assert_eq!(
+        render_core::render(&CoreParams::default(), &iv, &mut ov),
+        Err(RenderError::InvalidBuffer)
+    );
+
+    // row_bytes smaller than width * px (padding-less lie)
+    let mut out2 = vec![0u8; row * h as usize];
+    let mut ov2 = render_core::ImageViewMut {
+        data: &mut out2,
+        width: w,
+        height: h,
+        row_bytes: row - 4,
+        depth: 8,
+    };
+    let iv2 = render_core::ImageView {
+        data: &input,
+        width: w,
+        height: h,
+        row_bytes: row,
+        depth: 8,
+    };
+    assert_eq!(
+        render_core::render(&CoreParams::default(), &iv2, &mut ov2),
+        Err(RenderError::InvalidBuffer)
+    );
+}
