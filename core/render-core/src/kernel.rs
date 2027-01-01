@@ -230,9 +230,12 @@ fn clamp01(v: f64) -> f64 {
 
 /// Bilinear sample for 8bpp. Port of `SampleBilinearTmpl<PF_Pixel, 255>`.
 ///
-/// Returns `(alpha, red, green, blue)`. SAFETY: `data` must have at least
-/// `row_bytes * height` bytes; indexes are bounds-checked by construction
-/// (x0/y0 < width-1/height-1 after the range guard).
+/// Returns `(alpha, red, green, blue)`. SAFETY: `data` must satisfy the
+/// `ImageView` invariant (`row_bytes >= width * 4`, `data.len() >=
+/// `row_bytes * height`); indexes are in-bounds by construction
+/// (x0/y0 < width-1/height-1 after the range guard, so x1/y1 stay inside
+/// the canvas). The loads are unchecked for the same reason as the 16/32bpp
+/// samplers (Issue #6: the per-pixel bounds checks dominated the 8bpp path).
 #[inline]
 fn sample_bilinear_8(
     data: &[u8],
@@ -258,36 +261,21 @@ fn sample_bilinear_8(
     }
 
     let px = 4usize;
+    // SAFETY: the range guard above proved 0 <= x0 < width-1 and
+    // 0 <= y0 < height-1 (so x1 <= width-1, y1 <= height-1), and the
+    // ImageView invariant guarantees row_bytes >= width * 4, so every
+    // 4-byte read below stays inside `data`. Same proof as the 16bpp
+    // sampler's unchecked reads.
+    let read = |i: usize| -> [f64; 4] {
+        let b = unsafe { data.get_unchecked(i..i + 4) };
+        [b[0] as f64, b[1] as f64, b[2] as f64, b[3] as f64]
+    };
     let row0 = y0 as usize * row_bytes;
     let row1 = y1 as usize * row_bytes;
-    let i00 = row0 + x0 as usize * px;
-    let i10 = row0 + x1 as usize * px;
-    let i01 = row1 + x0 as usize * px;
-    let i11 = row1 + x1 as usize * px;
-    let p00 = (
-        data[i00] as f64,
-        data[i00 + 1] as f64,
-        data[i00 + 2] as f64,
-        data[i00 + 3] as f64,
-    );
-    let p10 = (
-        data[i10] as f64,
-        data[i10 + 1] as f64,
-        data[i10 + 2] as f64,
-        data[i10 + 3] as f64,
-    );
-    let p01 = (
-        data[i01] as f64,
-        data[i01 + 1] as f64,
-        data[i01 + 2] as f64,
-        data[i01 + 3] as f64,
-    );
-    let p11 = (
-        data[i11] as f64,
-        data[i11 + 1] as f64,
-        data[i11 + 2] as f64,
-        data[i11 + 3] as f64,
-    );
+    let p00 = read(row0 + x0 as usize * px);
+    let p10 = read(row0 + x1 as usize * px);
+    let p01 = read(row1 + x0 as usize * px);
+    let p11 = read(row1 + x1 as usize * px);
 
     let w00 = (1.0 - fx) * (1.0 - fy);
     let w10 = fx * (1.0 - fy);
@@ -298,10 +286,10 @@ fn sample_bilinear_8(
         // legacy: (A_u_char)(sum + 0.5) — truncation, no clamp
         (v + 0.5) as u8
     };
-    let a = p00.0 * w00 + p10.0 * w10 + p01.0 * w01 + p11.0 * w11;
-    let r = p00.1 * w00 + p10.1 * w10 + p01.1 * w01 + p11.1 * w11;
-    let g = p00.2 * w00 + p10.2 * w10 + p01.2 * w01 + p11.2 * w11;
-    let b = p00.3 * w00 + p10.3 * w10 + p01.3 * w01 + p11.3 * w11;
+    let a = p00[0] * w00 + p10[0] * w10 + p01[0] * w01 + p11[0] * w11;
+    let r = p00[1] * w00 + p10[1] * w10 + p01[1] * w01 + p11[1] * w11;
+    let g = p00[2] * w00 + p10[2] * w10 + p01[2] * w01 + p11[2] * w11;
+    let b = p00[3] * w00 + p10[3] * w10 + p01[3] * w01 + p11[3] * w11;
     (conv(a), conv(r), conv(g), conv(b))
 }
 
@@ -687,10 +675,13 @@ fn composite_premult_8(out: &mut ImageViewMut<'_>, x: i64, y: i64, sa: u8, sr: u
     let new_green = sg as f64 + dg * one_minus;
     let new_blue = sb as f64 + db * one_minus;
     // legacy: (A_u_char)MIN(MAX(v + 0.5, 0.0), 255.0)
-    out.data[off] = (new_alpha + 0.5).clamp(0.0, 255.0) as u8;
-    out.data[off + 1] = (new_red + 0.5).clamp(0.0, 255.0) as u8;
-    out.data[off + 2] = (new_green + 0.5).clamp(0.0, 255.0) as u8;
-    out.data[off + 3] = (new_blue + 0.5).clamp(0.0, 255.0) as u8;
+    // The writes go through `d` (the unchecked 4-byte slice above) instead of
+    // re-indexing `out.data`: same bytes, no per-channel bounds check
+    // (Issue #6).
+    d[0] = (new_alpha + 0.5).clamp(0.0, 255.0) as u8;
+    d[1] = (new_red + 0.5).clamp(0.0, 255.0) as u8;
+    d[2] = (new_green + 0.5).clamp(0.0, 255.0) as u8;
+    d[3] = (new_blue + 0.5).clamp(0.0, 255.0) as u8;
 }
 
 /// Alpha-over composite for 16bpp. Port of `CompositePremult16`.
