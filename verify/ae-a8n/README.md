@@ -43,7 +43,7 @@
    - Copies X=7、Step X=64.2、Step Y=-31.5、Step Rotate Z=33.3、
      Step Scale=66.6 に設定してプロジェクトを保存（.aep）し、
      AEを再起動して読み戻す。全値が一致すること。
-     ディスクIDは `verify/contract/legacy_params.json` のとおり
+     ディスクIDは `verify/legacy_params.json` のとおり
      （Copies X=1、Step X=4 … Step Scale=10）。
 
 4. **描画の固有条件**（深度8/16/32bpc 各々で実施）

@@ -93,7 +93,7 @@ typedef short int			int16;
 // parameters. REPTALL_NUM_PARAMS therefore equals the value reported via
 // out_data->num_params (input layer + 8 registered parameters = 9).
 //
-// CONTRACT FIX (Issue #4, see docs/spec/render-core-contract.md): the previous
+// CONTRACT FIX (Issue #4, see docs/render-core-contract.md): the previous
 // enum counted 24 reserved-but-unregistered parameter slots, so
 // out_data->num_params reported 24 while ParamsSetup registered only 8
 // parameters. After Effects rejected the effect with a parameter-count
@@ -214,7 +214,7 @@ extern "C" {
 
 	// Phases 2-4 (per-copy transform stepping, camera-depth sort, bilinear
 	// sampling and premultiplied compositing) moved to the Rust render core:
-	// core/render-core (kernel) + core/render-ffi (C ABI reptall_render_frame).
+	// crates/render-core (kernel) + crates/render-ffi (C ABI reptall_render_frame).
 	// The legacy kernel snapshot is preserved under ref/legacy for the golden
 	// equivalence tests (verify/golden).
 

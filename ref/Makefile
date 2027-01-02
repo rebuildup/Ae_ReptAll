@@ -10,7 +10,7 @@
 #   make stability  32bpp re-render variance check (must be identical)
 #   make order-sensitivity  depth_order_asc vs depth_order_desc outputs must
 #                   DIFFER (detection power for a wrong depth sort order)
-#   make contract   regenerate verify/contract/legacy_params.json
+#   make contract   regenerate verify/legacy_params.json
 #   make lib        build libreptall_ref.a (C ABI for the criterion bench)
 #   make check-golden regenerate golden into .tmp and compare with the
 #                   committed copy (CI determinism check), then run the
@@ -22,15 +22,15 @@ CXX ?= g++
 # -Wno-changes-meaning: the AEGP_SuiteHandler stub keeps Adobe's accessor idiom
 # (method named like its suite typedef); gcc 14 rejects that idiom by default.
 CXXFLAGS ?= -O2 -std=c++17 -ffp-contract=off -fno-fast-math -Wall -Wextra -Wno-changes-meaning
-INCLUDES := -Ilegacy -Iae_stub -I.
-VPATH := ae_stub legacy
+INCLUDES := -Ilegacy -I../external/adobe-sdk-stubs -I.
+VPATH := ../external/adobe-sdk-stubs legacy
 
 LEGACY_SRCS := legacy/ReptAll_Strings.cpp
-STUB_SRCS := ae_stub/stub_impl.cpp
-# harness_main.o and ref_api.o each #include the verbatim legacy kernel
+STUB_SRCS := ../external/adobe-sdk-stubs/stub_impl.cpp
+# harness_main.o and render_api.o each #include the verbatim legacy kernel
 # (legacy/ReptAll.cpp); it is never compiled as a standalone object.
 HARNESS_OBJS := .build/harness_main.o .build/stub_impl.o .build/ReptAll_Strings.o
-LIB_OBJS := .build/ref_api.o .build/stub_impl.o .build/ReptAll_Strings.o
+LIB_OBJS := .build/render_api.o .build/stub_impl.o .build/ReptAll_Strings.o
 
 all: reptall_harness
 
@@ -58,7 +58,7 @@ order-sensitivity: reptall_harness
 	./reptall_harness --order-sensitivity
 
 contract: reptall_harness
-	./reptall_harness --contract ../verify/contract/legacy_params.json
+	./reptall_harness --contract ../verify/legacy_params.json
 
 check-golden: reptall_harness
 	rm -rf .build/golden-check

@@ -6,7 +6,7 @@ publish = false
 description = "Host-external old-vs-candidate render comparison driver using aexlo (Issue #4; runs on win/mac CI only)"
 
 # aexlo loads real plugin binaries and emulates the AE host; it targets
-# Windows x64 and macOS arm64 only. This crate is NOT part of the core/
+# Windows x64 and macOS arm64 only. This crate is NOT part of the crates/
 # workspace (it must not gate SDK-free CI). Pinned to the exact crates.io
 # release "=0.4.0" (git tag v0.4.0 = d2cb2cf) per the supervisor ruling of
 # 2027-01-01 (all 7 products pin the same version so old-vs-candidate runs

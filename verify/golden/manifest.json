@@ -3,7 +3,7 @@
   "generated_by": "ref harness (legacy ReptAll.cpp @44af0d3, g++ -O2 -std=c++17 -ffp-contract=off)",
   "command": "make -C ref golden",
   "equivalence": {
-    "measured_by": "core/render-core/tests/golden.rs (cargo test --workspace --all-features)",
+    "measured_by": "crates/render-core/tests/golden.rs (cargo test --workspace --all-features)",
     "note": "Per-case max_abs_err/diff_pixels/nonfinite record the MEASURED Rust-core-vs-expected comparison from that golden test run. Measured values at the committing run: all 8/16bpp cases byte-exact; all 32bpp cases max_abs_err 0 (pre-defined tolerance 1e-6), diff_pixels 0, nonfinite 0. The golden test re-measures on every run and asserts equality with these recorded values.",
     "tolerance_32bpp": 1e-06
   },

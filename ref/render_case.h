@@ -11,7 +11,7 @@
 #include <vector>
 
 #include "legacy/ReptAll.h"
-#include "ae_stub/stub_config.h"
+#include "../external/adobe-sdk-stubs/stub_config.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -199,7 +199,7 @@ static int ref_render_case(const RefParams *p, void *in_data, long in_rowbytes,
 	in_data_s.current_time = 0;
 	in_data_s.time_scale = 1;
 	{
-		/* declared once at TU scope in harness_main.cpp / ref_api.cpp:
+		/* declared once at TU scope in harness_main.cpp / render_api.cpp:
 		 * extern "C" SPBasicSuite *reptall_stub_basic_suite(void); */
 		extern SPBasicSuite *reptall_stub_basic_suite(void);
 		in_data_s.pica_basicP = reptall_stub_basic_suite();

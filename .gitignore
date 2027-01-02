@@ -405,13 +405,26 @@ DerivedData/
 # skills:end
 # XcodeGen generated files and local SDK path
 /ReptAll.xcodeproj/
+/Mac/ReptAll.xcodeproj/
+/ref/legacy/build/Mac-ReptAll.xcodeproj/
 /build/
 /.env.local
 
+# Windows/MSVC build outputs
+Win/x64/
+Win/**/Debug/
+Win/**/Release/
+Win/**/ipch/
+
+# secrets: plaintext env materialization stays outside Git
+.env
+.env.*
+!.env.example
+
 # Issue #4: Rust workspace and ref harness build outputs
-/core/target/
+/target/
 # universal (lipo) staticlib produced by the Mac preBuildScripts
-/core/build/
+/build/
 /ref/.build/
 /ref/reptall_harness
 /ref/libreptall_ref.a
