@@ -32,7 +32,7 @@ A camera-aware layer repeater effect plugin for Adobe After Effects.
 
 ## Version
 
-Current version: 1.1.0
+Current version: 1.2.0
 
 ## License
 

@@ -1,0 +1,18 @@
+[workspace]
+resolver = "2"
+members = ["crates/render-core", "crates/render-ffi", "crates/render-bench"]
+# verify/aexlo is a standalone comparison driver with its own lockfile; it
+# is linted as its own workspace, not as a member of this one.
+exclude = ["verify/aexlo"]
+
+[workspace.package]
+version = "1.2.0"
+# MSRV: tests use slice::as_chunks_mut::<N>() (stabilized in Rust 1.88).
+rust-version = "1.88"
+edition = "2021"
+license = "Proprietary"
+
+[profile.release]
+# Deterministic floating point: never let codegen contract FP operations.
+# (rustc defaults to fp-contract=off; keep optimizations explicit.)
+opt-level = 3

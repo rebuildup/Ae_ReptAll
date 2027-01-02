@@ -1,0 +1,146 @@
+# SDK-free Rust core CI (SUPERVISION §4).
+# The Rust workspace (crates/) landed in Issue #4, so all cargo steps run
+# unconditionally from the repository-root Cargo.toml. The golden fixtures
+# under verify/golden/ are regenerated from the old-kernel reference harness
+# (make + g++) and must be byte-identical to the committed files. See
+# docs/adr/ADR-0003-verification-plan.md.
+# SDK-requiring build stays in build.yml; heavy benches and the aexlo
+# comparison run via workflow_dispatch only.
+name: core
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Format
+        run: cargo fmt --check
+
+      - name: Clippy
+        # --all-features enables the test-only panic-injection feature so the
+        # catch_unwind boundary test runs in CI (never enabled in release
+        # staticlib builds for the host).
+        run: cargo clippy --workspace --all-features -- -D warnings
+
+      - name: Test (debug)
+        run: cargo test --workspace --all-features
+
+      - name: Test (release)
+        run: cargo test --workspace --all-features --release
+
+      # Cross-target check (supervision ruling 2027-01-01, mirrored from
+      # Ae_Stretch 071366b): no x86-only code may leak into the mac-arm64
+      # product target. Compile-only (SDK-free); catches E0433-style cfg
+      # leaks across the workspace.
+      - name: cargo check (aarch64 cross-target)
+        run: |
+          # render-bench's build script compiles the C++ ref harness with the
+          # cc crate for the target, so the cross g++ is required for the
+          # workspace-wide check (still SDK-free).
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq g++-aarch64-linux-gnu
+          rustup target add aarch64-unknown-linux-gnu
+          cargo check --workspace --target aarch64-unknown-linux-gnu
+
+      # Golden regeneration determinism check (SUPERVISION 5.3): rebuild the
+      # reference harness and verify the committed verify/golden fixtures
+      # reproduce byte-identically. Requires g++/make (preinstalled on
+      # ubuntu-latest). check-golden also runs the depth-order detection
+      # power check (independent review, Major-2): depth_order_asc vs
+      # depth_order_desc outputs must DIFFER.
+      - name: Golden regeneration check
+        run: make -C ref check-golden
+
+      # aexlo driver compile verification (supervisor pin ruling 2027-01-01):
+      # the driver pins aexlo "=0.4.0" (Cargo.lock committed) and aexlo 0.4.0
+      # cargo-checks on a linux host, so the driver is compile-verified on
+      # every push here. RUNNING it stays win/mac + SDK only (verify.yml,
+      # NOT_RUN until the SDK token is renewed).
+      - name: aexlo driver cargo check (compile verification)
+        run: cargo check --locked --manifest-path verify/aexlo/driver/Cargo.toml
+
+  # Quiet-environment bench (SUPERVISION 5.4 / cross-cutting ruling 2027-01-01):
+  # the dev machine is multi-tenant and noisy, so proof of improvement on the
+  # major loads is finalized by re-running this job and comparing the archived
+  # verify/bench/results_*.json. Until then the recorded verdict stays
+  # "improvement unproven" and no optimization completion is claimed.
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    if: github.event_name == 'workflow_dispatch'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Run criterion benches (Rust core vs ref harness)
+        run: cargo bench -p render-bench
+      # Drift-robust paired (interleaved) A/B measurement (supervisor
+      # cross-cutting notice 2027-01-01): criterion measures all rust cases
+      # then all ref cases minutes apart, so runner drift leaks into the
+      # comparison. The paired bench interleaves rust/ref sample-by-sample;
+      # the median over pairs of (t_rust / t_ref) cancels multiplicative
+      # drift. This is the verdict metric for improvement claims.
+      - name: Run paired (interleaved) bench
+        run: |
+          cargo bench -p render-bench --bench paired | tee "$GITHUB_WORKSPACE/bench-paired.txt"
+      # Peak memory per scenario/implementation (independent review, Minor-5;
+      # SUPERVISION 5.4): each pair runs in its own process under
+      # /usr/bin/time -v and the maximum resident set size is recorded to a
+      # JSON artifact alongside the criterion report.
+      - name: Measure peak memory per scenario
+        run: |
+          cargo build --release -p render-bench --bin memcheck
+          MEM_JSON="$GITHUB_WORKSPACE/bench-memory.json"
+          echo "{" > "$MEM_JSON"
+          first=1
+          for scenario in 1080p_light 1080p_heavy 4k_light 4k_heavy 4k_offscreen; do
+            for impl in rust ref; do
+              /usr/bin/time -v ./target/release/memcheck "$scenario" "$impl" 30 2> .tmp-mem.log || exit 1
+              kb=$(grep -oP 'Maximum resident set size \(kbytes\): \K[0-9]+' .tmp-mem.log)
+              rm -f .tmp-mem.log
+              if [ "$first" = 1 ]; then first=0; else echo "," >> "$MEM_JSON"; fi
+              printf '  "%s/%s": {"peak_rss_kbytes": %s}' "$scenario" "$impl" "$kb" >> "$MEM_JSON"
+            done
+          done
+          echo "" >> "$MEM_JSON"
+          echo "}" >> "$MEM_JSON"
+          cat "$MEM_JSON"
+      - name: Upload criterion report
+        uses: actions/upload-artifact@v4
+        with:
+          name: criterion-report
+          path: target/criterion/
+      - name: Upload peak-memory report
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-memory
+          path: bench-memory.json
+      - name: Upload paired bench report
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-paired
+          path: bench-paired.txt

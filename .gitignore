@@ -378,3 +378,55 @@ DerivedData/
 
 # Project filters (optional - user preference)
 *.vcxproj.filters
+
+# skills:start
+/.agents/skills/agent-recovery
+/.agents/skills/code-naming
+/.agents/skills/correctness-assurance
+/.agents/skills/debug-execution
+/.agents/skills/engineering-decisions
+/.agents/skills/github-delivery
+/.agents/skills/onboarding
+/.agents/skills/quality-gate
+/.agents/skills/skill-selection
+/.agents/skills/system-quality
+/.agents/skills/writing-discipline
+/.claude/skills/agent-recovery
+/.claude/skills/code-naming
+/.claude/skills/correctness-assurance
+/.claude/skills/debug-execution
+/.claude/skills/engineering-decisions
+/.claude/skills/github-delivery
+/.claude/skills/onboarding
+/.claude/skills/quality-gate
+/.claude/skills/skill-selection
+/.claude/skills/system-quality
+/.claude/skills/writing-discipline
+# skills:end
+# XcodeGen generated files and local SDK path
+/ReptAll.xcodeproj/
+/Mac/ReptAll.xcodeproj/
+/ref/legacy/build/Mac-ReptAll.xcodeproj/
+/build/
+/.env.local
+
+# Windows/MSVC build outputs
+Win/x64/
+Win/**/Debug/
+Win/**/Release/
+Win/**/ipch/
+
+# secrets: plaintext env materialization stays outside Git
+.env
+.env.*
+!.env.example
+
+# Issue #4: Rust workspace and ref harness build outputs
+/target/
+# universal (lipo) staticlib produced by the Mac preBuildScripts
+/build/
+/ref/.build/
+/ref/reptall_harness
+/ref/libreptall_ref.a
+/.tmp/
+verify/aexlo/driver/target/

@@ -1,0 +1,33 @@
+{
+  "case": "rotation",
+  "depth": 16,
+  "width": 61,
+  "height": 37,
+  "in_row_bytes": 504,
+  "out_row_bytes": 520,
+  "in_origin": 16,
+  "out_origin": 32,
+  "params": {
+    "copies_x": 3,
+    "step_x": 60,
+    "step_y": 10,
+    "step_z": 0,
+    "step_rot_x": 0,
+    "step_rot_y": 0,
+    "step_rot_z": 30,
+    "step_scale": 100,
+    "has_camera": 0,
+    "cam_pos": [0, 0, 0],
+    "cam_fwd_raw": [0, 0, 0],
+    "focal_length": 0,
+    "opacity_start": 100,
+    "opacity_end": 100
+  },
+  "pattern_id": 0,
+  "seed": 6221059,
+  "input_file": "input.raw",
+  "expected_file": "expected.raw",
+  "input_bytes": 18664,
+  "expected_bytes": 19272,
+  "legacy_driven": "render (Render)"
+}
