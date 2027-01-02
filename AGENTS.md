@@ -7,14 +7,14 @@
 
 ## 正本
 - 正本は GitHub（本リポジトリ）。released state = 既定ブランチ `master`。
-- active release branch: `release-1-2-0`（PiPL version 1.2.0。1.1.0 の次のminor。命名根拠は `docs/adr/0001`、bumpはRelease PR）。
-- 仕様・経緯は `docs/spec/`・`docs/adr/`、作業は Issue / PR で管理。ticket branch は Issue番号のみ（例: `1`）。
+- active release branch: `release-1-2-0`（PiPL version 1.2.0。1.1.0 の次のminor。命名根拠は `docs/adr/ADR-0001`、bumpはRelease PR）。
+- 仕様・経緯は ``docs/`・`docs/adr/`、作業は Issue / PR で管理。ticket branch は Issue番号のみ（例: `1`）。
 
 ## bootstrap
 ```sh
 mise install            # bun / xcodegen 等のツール
 mise run skills-bootstrap  # skills-lock.json からSkill実ファイルを復元
-mise run test:core      # SDK不要のRustコア試験（core/ は Issue #4 で追加）
+mise run test:core      # SDK不要のRustコア試験（crates/ は Issue #4 で追加）
 ```
 
 ## 作業開始の流れ
@@ -49,4 +49,4 @@ mise run test:core      # SDK不要のRustコア試験（core/ は Issue #4 で�
 | Skill選定・更新 | skill-selection | `.agents/skills/skill-selection/SKILL.md` |
 | 文章規律 | writing-discipline | `.agents/skills/writing-discipline/SKILL.md` |
 
-- 採用根拠・見送り: `docs/adr/0002-skill-selection.md`。実ファイルは `.agents/skills/`（gitignore対象・`bunx skills install --frozen-lockfile` で復元）。
+- 採用根拠・見送り: `docs/adr/ADR-0002-skill-selection.md`。実ファイルは `.agents/skills/`（gitignore対象・`bunx skills install --frozen-lockfile` で復元）。

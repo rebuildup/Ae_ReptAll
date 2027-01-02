@@ -358,11 +358,11 @@ int run_golden(const std::string &outdir)
 	/* Minor-1 (independent review): provenance for the per-case equivalence
 	 * fields. They are NOT produced by this C++ harness — they record the
 	 * Rust-core measurements from the golden test
-	 * (core/render-core/tests/golden.rs), which asserts its own measured
+	 * (crates/render-core/tests/golden.rs), which asserts its own measured
 	 * max_abs_err/diff_pixels/nonfinite equal these recorded values, so a
 	 * stale or fabricated number fails `cargo test`. */
 	manifest += "  \"equivalence\": {\n";
-	manifest += "    \"measured_by\": \"core/render-core/tests/golden.rs (cargo test --workspace --all-features)\",\n";
+	manifest += "    \"measured_by\": \"crates/render-core/tests/golden.rs (cargo test --workspace --all-features)\",\n";
 	manifest += "    \"note\": \"Per-case max_abs_err/diff_pixels/nonfinite record the MEASURED Rust-core-vs-expected comparison from that golden test run. Measured values at the committing run: all 8/16bpp cases byte-exact; all 32bpp cases max_abs_err 0 (pre-defined tolerance 1e-6), diff_pixels 0, nonfinite 0. The golden test re-measures on every run and asserts equality with these recorded values.\",\n";
 	manifest += "    \"tolerance_32bpp\": 1e-06\n";
 	manifest += "  },\n";

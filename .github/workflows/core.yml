@@ -1,70 +1,55 @@
 # SDK-free Rust core CI (SUPERVISION §4).
-# The Rust workspace (core/) is added by the render-core issue (Issue #4).
-# Until core/Cargo.toml exists the job skips with an explanatory message,
-# so this workflow stays green on foundation-only changes and starts
-# enforcing fmt/clippy/tests automatically once core/ lands.
+# The Rust workspace (crates/) landed in Issue #4, so all cargo steps run
+# unconditionally from the repository-root Cargo.toml. The golden fixtures
+# under verify/golden/ are regenerated from the old-kernel reference harness
+# (make + g++) and must be byte-identical to the committed files. See
+# docs/adr/ADR-0003-verification-plan.md.
 # SDK-requiring build stays in build.yml; heavy benches and the aexlo
-# comparison run via workflow_dispatch only (see docs/adr/0003-verification-plan.md).
+# comparison run via workflow_dispatch only.
 name: core
 
 on:
   push:
+    branches: [master]
   pull_request:
   workflow_dispatch:
-
-permissions:
-  contents: read
 
 env:
   CARGO_TERM_COLOR: always
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   core:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check for Rust workspace
-        id: workspace
-        run: |
-          if [ -f core/Cargo.toml ]; then
-            echo "present=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "core/Cargo.toml not found; skipping Rust core checks (added by Issue #4)."
-          fi
-
       - uses: dtolnay/rust-toolchain@stable
-        if: steps.workspace.outputs.present == 'true'
         with:
           components: rustfmt, clippy
 
       - uses: Swatinem/rust-cache@v2
-        if: steps.workspace.outputs.present == 'true'
-        with:
-          workspaces: core
 
       - name: Format
-        if: steps.workspace.outputs.present == 'true'
-        working-directory: core
         run: cargo fmt --check
 
       - name: Clippy
-        if: steps.workspace.outputs.present == 'true'
-        working-directory: core
         # --all-features enables the test-only panic-injection feature so the
         # catch_unwind boundary test runs in CI (never enabled in release
         # staticlib builds for the host).
         run: cargo clippy --workspace --all-features -- -D warnings
 
       - name: Test (debug)
-        if: steps.workspace.outputs.present == 'true'
-        working-directory: core
         run: cargo test --workspace --all-features
 
       - name: Test (release)
-        if: steps.workspace.outputs.present == 'true'
-        working-directory: core
         run: cargo test --workspace --all-features --release
 
       # Cross-target check (supervision ruling 2027-01-01, mirrored from
@@ -72,7 +57,6 @@ jobs:
       # product target. Compile-only (SDK-free); catches E0433-style cfg
       # leaks across the workspace.
       - name: cargo check (aarch64 cross-target)
-        if: steps.workspace.outputs.present == 'true'
         run: |
           # render-bench's build script compiles the C++ ref harness with the
           # cc crate for the target, so the cross g++ is required for the
@@ -81,7 +65,6 @@ jobs:
           sudo apt-get install -y -qq g++-aarch64-linux-gnu
           rustup target add aarch64-unknown-linux-gnu
           cargo check --workspace --target aarch64-unknown-linux-gnu
-        working-directory: core
 
       # Golden regeneration determinism check (SUPERVISION 5.3): rebuild the
       # reference harness and verify the committed verify/golden fixtures
@@ -90,7 +73,6 @@ jobs:
       # power check (independent review, Major-2): depth_order_asc vs
       # depth_order_desc outputs must DIFFER.
       - name: Golden regeneration check
-        if: steps.workspace.outputs.present == 'true'
         run: make -C ref check-golden
 
       # aexlo driver compile verification (supervisor pin ruling 2027-01-01):
@@ -99,25 +81,22 @@ jobs:
       # every push here. RUNNING it stays win/mac + SDK only (verify.yml,
       # NOT_RUN until the SDK token is renewed).
       - name: aexlo driver cargo check (compile verification)
-        if: steps.workspace.outputs.present == 'true'
         run: cargo check --locked --manifest-path verify/aexlo/driver/Cargo.toml
 
   # Quiet-environment bench (SUPERVISION 5.4 / cross-cutting ruling 2027-01-01):
   # the dev machine is multi-tenant and noisy, so proof of improvement on the
   # major loads is finalized by re-running this job and comparing the archived
-  # verify/bench/results-*.json. Until then the recorded verdict stays
+  # verify/bench/results_*.json. Until then the recorded verdict stays
   # "improvement unproven" and no optimization completion is claimed.
   bench:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     if: github.event_name == 'workflow_dispatch'
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: core
       - name: Run criterion benches (Rust core vs ref harness)
-        working-directory: core
         run: cargo bench -p render-bench
       # Drift-robust paired (interleaved) A/B measurement (supervisor
       # cross-cutting notice 2027-01-01): criterion measures all rust cases
@@ -126,7 +105,6 @@ jobs:
       # the median over pairs of (t_rust / t_ref) cancels multiplicative
       # drift. This is the verdict metric for improvement claims.
       - name: Run paired (interleaved) bench
-        working-directory: core
         run: |
           cargo bench -p render-bench --bench paired | tee "$GITHUB_WORKSPACE/bench-paired.txt"
       # Peak memory per scenario/implementation (independent review, Minor-5;
@@ -134,7 +112,6 @@ jobs:
       # /usr/bin/time -v and the maximum resident set size is recorded to a
       # JSON artifact alongside the criterion report.
       - name: Measure peak memory per scenario
-        working-directory: core
         run: |
           cargo build --release -p render-bench --bin memcheck
           MEM_JSON="$GITHUB_WORKSPACE/bench-memory.json"
@@ -156,7 +133,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: criterion-report
-          path: core/target/criterion/
+          path: target/criterion/
       - name: Upload peak-memory report
         uses: actions/upload-artifact@v4
         with:

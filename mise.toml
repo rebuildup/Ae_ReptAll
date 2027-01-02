@@ -1,8 +1,9 @@
 # Project-local tooling. AE SDK/build toolchain ownership is unchanged.
-# macOS build/verify tasks live in scripts/ae-macos.sh (see tasks below).
+# macOS build/verify tasks live in Mac/ae-macos.sh (see tasks below).
 
 [tools]
 bun = "1.4.5"
+rust = "stable"
 xcodegen = "2.46.0"
 
 [tasks.skills-bootstrap]
@@ -15,16 +16,14 @@ run = "bunx skills update -p -y"
 
 # SDK-free Rust core checks (Issue #4). Mirrors .github/workflows/core.yml:
 # fmt, clippy -D warnings, tests debug+release (with --all-features so the
-# panic-injection boundary test runs), and the golden regeneration check
-# against the committed verify/golden fixtures.
+# panic-injection boundary test runs), the golden regeneration check
+# against the committed verify/golden fixtures, and the aexlo driver
+# compile check. The workspace manifest is the repository-root Cargo.toml;
+# crates live under crates/.
 [tasks."test:core"]
-description = "Run SDK-free Rust core tests + golden regeneration check (core/ from Issue #4)"
+description = "Run SDK-free Rust core tests + golden regeneration check (crates/ from Issue #4)"
 run = """
-if [ -f core/Cargo.toml ]; then
-  cargo fmt --check && cargo clippy --workspace --all-features -- -D warnings && cargo test --workspace --all-features && cargo test --workspace --all-features --release && make -C ref check-golden && cargo check --locked --manifest-path verify/aexlo/driver/Cargo.toml
-else
-  echo "core/ not present yet; added by Issue #4 (see docs/adr/0003-verification-plan.md)"
-fi
+cargo fmt --check && cargo clippy --workspace --all-features -- -D warnings && cargo test --workspace --all-features && cargo test --workspace --all-features --release && make -C ref check-golden && cargo check --locked --manifest-path verify/aexlo/driver/Cargo.toml
 """
 
 [env]
@@ -35,43 +34,43 @@ AE_PLUGIN_KIND = "effect"
 # Requires a macOS host with the AE SDK; NOT_RUN in the Linux work environment.
 [tasks."sdk-path"]
 description = "Print the resolved Adobe After Effects SDK path"
-run = "bash scripts/ae-macos.sh sdk-path"
+run = "bash Mac/ae-macos.sh sdk-path"
 
 [tasks.info]
 description = "Print the plug-in identity declared in the PiPL (name, match name, entry point)"
-run = "bash scripts/ae-macos.sh info"
+run = "bash Mac/ae-macos.sh info"
 
 [tasks.generate]
-description = "Regenerate the Xcode project from project.yml"
-run = "bash scripts/ae-macos.sh generate"
+description = "Regenerate the Xcode project from plugins/ReptAll/project.yml"
+run = "bash Mac/ae-macos.sh generate"
 
 [tasks.build]
-run = "bash scripts/ae-macos.sh build Debug"
+run = "bash Mac/ae-macos.sh build Debug"
 
 [tasks."build-release"]
-run = "bash scripts/ae-macos.sh build Release"
+run = "bash Mac/ae-macos.sh build Release"
 
 [tasks.verify]
-run = "bash scripts/ae-macos.sh verify Debug"
+run = "bash Mac/ae-macos.sh verify Debug"
 
 [tasks."verify-release"]
-run = "bash scripts/ae-macos.sh verify Release"
+run = "bash Mac/ae-macos.sh verify Release"
 
 [tasks.install]
-run = "bash scripts/ae-macos.sh install Debug"
+run = "bash Mac/ae-macos.sh install Debug"
 
 [tasks."install-release"]
-run = "bash scripts/ae-macos.sh install Release"
+run = "bash Mac/ae-macos.sh install Release"
 
 [tasks.uninstall]
-run = "bash scripts/ae-macos.sh uninstall"
+run = "bash Mac/ae-macos.sh uninstall"
 
 [tasks."ae-reveal"]
-run = "bash scripts/ae-macos.sh reveal"
+run = "bash Mac/ae-macos.sh reveal"
 
 [tasks.clean]
-run = "bash scripts/ae-macos.sh clean"
+run = "bash Mac/ae-macos.sh clean"
 
 [tasks.check]
 description = "Build and verify locally without installing in After Effects"
-run = ["bash scripts/ae-macos.sh build Debug", "bash scripts/ae-macos.sh verify Debug"]
+run = ["bash Mac/ae-macos.sh build Debug", "bash Mac/ae-macos.sh verify Debug"]

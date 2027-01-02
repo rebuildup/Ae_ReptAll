@@ -40,7 +40,7 @@
 #include <vector>
 #include <cfloat>
 #include "AE_EffectPixelFormat.h"
-#include "reptall_ffi.h" // Rust render core C ABI (Issue #4)
+#include "reptall_abi.h" // Rust render core C ABI (Issue #4)
 
 #ifdef _MSC_VER
 // Suppress C4984: 'if constexpr' is a C++17 language extension
@@ -289,7 +289,7 @@ ExtractParameters(
 // ComputeCopyTransforms: AEGP suite calls stay in the host layer; the raw
 // matrix values are handed to the Rust render core, which owns the forward
 // normalization, per-copy stepping, depth sort and compositing
-// (core/render-core, C ABI: core/render-ffi).
+// (crates/render-core, C ABI: crates/render-ffi).
 // ============================================================================
 static void
 AcquireCamera(
@@ -480,7 +480,7 @@ Render (
 	// PHASE 5: Render through the Rust core (reptall_render_frame).
 	// The legacy per-row PF_ABORT could not survive the frame-level C ABI;
 	// abort responsiveness is now per frame (documented in
-	// docs/spec/render-core-contract.md and ADR-0004).
+	// docs/render-core-contract.md and ADR-0004).
 	// ========================================================================
 	ReptAllBuffer inBuf;
 	AEFX_CLR_STRUCT(inBuf);
@@ -501,7 +501,7 @@ Render (
 	ReptAllStatus ac_err = ReptAll_Ok;
 	ReptAllStatus st = reptall_render_frame(&rp, &inBuf, &outBuf, NULL, &ac_err);
 	if (st != ReptAll_Ok) {
-		// Status mapping: see docs/spec/render-core-contract.md. Param ranges
+		// Status mapping: see docs/render-core-contract.md. Param ranges
 		// were validated above, so any failure here is a buffer/depth/geometry
 		// problem the host cannot recover from.
 		return PF_Err_INTERNAL_STRUCT_DAMAGED;

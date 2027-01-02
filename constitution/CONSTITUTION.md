@@ -1,5 +1,5 @@
-> 出典: rebuildup/aude-skills v0.21.0 (tag v0.21.0, commit 1f0a4c5a33ad1a9d7294b98f1b15afc1de375df2) よりコピー。本ファイルはコピー時点の正本の変更に自動追従しない。更新は skills/skill-selection の手順に従う。
->
+> 出典: rebuildup/aude-skills tag v0.21.0 / commit 1f0a4c5a33ad1a9d7294b98f1b15afc1de375df2 より写し（採用時点の最新正式版）。ローカル単独編集は不可。更新は skill-selection Skill の手順で行う。
+
 # aude-skills Constitution
 
 この文書は、aude-skills（旧称 project-init）が生成・維持する開発組織の最上位contractです。
@@ -80,7 +80,7 @@ subject to:
 
 project utilityの具体的なtrade-offはproject evidence、goal、risk、cost、maintainability、quality、delivery contextから判断します。
 
-要求充足、既知欠陥の排除、候補間の改善、最適性は別の主張です。既存実装の内部構造は、根拠のある維持条件でない限り変更の制約にしません。比較関係は要求と制約から定め、手続きの完了・違反不在・探索終了を最適性の証明へ読み替えません。ソフトウェア全体への具体化は [system-quality](../skills/system-quality/SKILL.md) にあります。
+要求充足、既知欠陥の排除、候補間の改善、最適性は別の主張です。既存実装の内部構造は、根拠のある維持条件でない限り変更の制約にしません。比較関係は要求と制約から定め、手続きの完了・違反不在・探索終了を最適性の証明へ読み替えません。ソフトウェア全体への具体化は aude-skills 上流の `skills/system-quality/SKILL.md` にあります。
 
 ## Refinement
 

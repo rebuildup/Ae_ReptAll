@@ -22,6 +22,7 @@ env:
 
 jobs:
   aexlo-compare:
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -75,13 +76,13 @@ jobs:
           echo "OLD_DIR=$OLD_DIR" >> "$GITHUB_ENV"
 
       - name: Build candidate plugin (Rust core + host)
-        # 候補: core を build してからホストをビルド。
+        # 候補: workspace root の Cargo.toml で core (crates/) を build してからホストをビルド。
         # 成果物 path:
         #   windows: $AE_PLUGIN_BUILD_DIR\ReptAll.aex
         #   macos:   $NEW_DIR/build/Release/ReptAll.plugin
         run: |
           set -e
-          cd "$NEW_DIR/core" && cargo build --release -p render-ffi
+          cd "$NEW_DIR" && cargo build --release -p render-ffi
           if [ "${{ runner.os }}" = "Windows" ]; then
             export AE_PLUGIN_BUILD_DIR="${{ github.workspace }}/ae_plugin_output/new"
             mkdir -p "$AE_PLUGIN_BUILD_DIR"
@@ -89,8 +90,8 @@ jobs:
             msbuild ReptAll.sln /p:Configuration=Release /p:Platform=x64 /t:Build /m /nologo
           else
             cd "$NEW_DIR"
-            mise run generate
-            AE_SDK_ROOT="$SDK_ROOT" bash scripts/ae-macos.sh build-release
+            AE_SDK_ROOT="$SDK_ROOT" mise run generate
+            AE_SDK_ROOT="$SDK_ROOT" mise run build-release
           fi
 
       - name: Build old plugin (baseline SHA, no Rust core)
